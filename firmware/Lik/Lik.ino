@@ -1,0 +1,412 @@
+// LIK robot ball firmware - ESP32-C3 Super Mini + DRV8833 + 2x N20 + 3x WS2812 (2 eyes + mouth) (+ optional MPU6050)
+// Phone: join Wi-Fi "LIK" (password below), the control page opens (or browse to 192.168.4.1).
+// Board: "Nologo ESP32C3 Super Mini" (or "ESP32C3 Dev Module" with USB CDC On Boot = Enabled).
+
+#include <WiFi.h>
+#include <WebServer.h>
+#include <DNSServer.h>
+#include <Preferences.h>
+#include <Wire.h>
+#include "page.h"
+
+#define N_LEDS 3                           // left eye, right eye, mouth (must be above Arduino's auto prototypes)
+
+// ------------------------------------------------------------------ settings
+const char *AP_SSID = "LIK";
+const char *AP_PASS = "roboball123";       // at least 8 characters
+
+const int PIN_L_A = 3, PIN_L_B = 4;        // robot's LEFT motor (when the eyes face you, it is on your right) -> DRV8833 IN1/IN2
+const int PIN_R_A = 5, PIN_R_B = 6;        // right motor -> DRV8833 IN3/IN4
+const int PIN_EYES = 7;                    // WS2812 DIN; LED 1 = left eye, LED 2 = right eye, LED 3 = mouth
+const int PIN_SDA = 8, PIN_SCL = 9;        // MPU6050 (optional)
+const int PIN_VBAT = -1;                   // battery sense via 100k/100k divider on GPIO0 -> set to 0; -1 = none
+
+const float MIN_DUTY = 0.12f;              // N20 does not start below this
+const float THR_SLEW = 1.2f;               // throttle change per second (gentle: the robot must not loop)
+const float TURN_SLEW = 3.0f;
+const float MAX_TURN = 0.55f;
+const float KP_HEAD = 0.018f;              // compass mode: turn per degree of heading error
+const float KD_HEAD = 0.0015f;             //               damping per deg/s
+const uint32_t FAILSAFE_MS = 400;          // no joystick packet for this long -> stop
+const float LOW_BAT_V = 3.40f;
+
+// ------------------------------------------------------------------ state
+WebServer server(80);
+DNSServer dns;
+Preferences prefs;
+
+float cmdX = 0, cmdY = 0;                  // joystick, -1..1 (x right, y up)
+uint32_t lastCmdMs = 0;
+bool cmdRaw = false;                       // aim buttons: plain turning even in compass mode
+int mode = 0;                              // 0 = tank, 1 = compass (needs MPU6050)
+float maxSpeed = 0.6f;
+bool invL = false, invR = true;
+uint8_t eyeR = 0, eyeG = 200, eyeB = 255, eyeBright = 160;
+uint8_t mouthR = 0, mouthG = 200, mouthB = 255;
+int mouthStyle = 0;                        // 0 = smile (steady), 1 = talk (flickers while driving), 2 = off
+
+float thr = 0, turn = 0;                   // ramped outputs
+float outL = 0, outR = 0;
+
+bool imuOk = false;
+float gyroBias = 0, heading = 0, headingRef = 0, yawRate = 0;
+const float GYRO_SIGN = 1.0f;              // -1 if the MPU6050 is mounted upside down
+
+float vbat = 0;
+bool lowBat = false;
+uint32_t lowSince = 0;
+
+char testMotor = 0;                        // 'L' / 'R' during a motor test
+uint32_t testUntil = 0;
+bool clientSeen = false;
+
+// ------------------------------------------------------------------ helpers
+static float clampf(float v, float lo, float hi) { return v < lo ? lo : (v > hi ? hi : v); }
+static float wrap180(float a) {
+  while (a > 180) a -= 360;
+  while (a < -180) a += 360;
+  return a;
+}
+static float approach(float cur, float target, float maxStep) {
+  if (target > cur + maxStep) return cur + maxStep;
+  if (target < cur - maxStep) return cur - maxStep;
+  return target;
+}
+
+// ------------------------------------------------------------------ motors (DRV8833, 20 kHz)
+void motorsInit() {
+  const int pins[4] = {PIN_L_A, PIN_L_B, PIN_R_A, PIN_R_B};
+  for (int p : pins) {
+    ledcAttach(p, 20000, 10);
+    ledcWrite(p, 0);
+  }
+}
+
+void setMotor(int a, int b, float v, bool inv) {
+  if (inv) v = -v;
+  float mag = fabsf(v);
+  uint32_t duty = mag < 0.02f ? 0 : (uint32_t)((MIN_DUTY + (1 - MIN_DUTY) * clampf(mag, 0, 1)) * 1023);
+  if (duty == 0) {
+    ledcWrite(a, 0);
+    ledcWrite(b, 0);
+  } else if (v > 0) {
+    ledcWrite(a, duty);
+    ledcWrite(b, 0);
+  } else {
+    ledcWrite(a, 0);
+    ledcWrite(b, duty);
+  }
+}
+
+// ------------------------------------------------------------------ face (3x WS2812 via RMT: eye, eye, mouth)
+rmt_data_t eyeBits[N_LEDS * 24];
+
+void eyesInit() { rmtInit(PIN_EYES, RMT_TX_MODE, RMT_MEM_NUM_BLOCKS_1, 10000000); }
+
+void eyesWrite(const uint8_t rgb[N_LEDS][3]) {
+  int i = 0;
+  for (int led = 0; led < N_LEDS; led++) {
+    const uint8_t grb[3] = {rgb[led][1], rgb[led][0], rgb[led][2]};
+    for (int c = 0; c < 3; c++)
+      for (int bit = 7; bit >= 0; bit--) {
+        bool one = grb[c] & (1 << bit);
+        eyeBits[i].level0 = 1;
+        eyeBits[i].duration0 = one ? 8 : 4;
+        eyeBits[i].level1 = 0;
+        eyeBits[i].duration1 = one ? 4 : 8;
+        i++;
+      }
+  }
+  rmtWrite(PIN_EYES, eyeBits, N_LEDS * 24, 10);
+}
+
+void eyesUpdate(uint32_t now) {
+  uint8_t px[N_LEDS][3];
+  float k[2] = {1, 1};
+  float km = mouthStyle == 2 ? 0.0f : 0.85f;
+  uint8_t r = eyeR, g = eyeG, b = eyeB;
+  if (lowBat) {                                       // red blink: charge me
+    r = 255; g = 0; b = 0;
+    k[0] = k[1] = (now / 400) % 2 ? 1.0f : 0.0f;
+    km = 0;
+  } else if (!clientSeen) {                           // breathing until a phone connects
+    float s = 0.25f + 0.75f * (0.5f + 0.5f * sinf(now / 600.0f));
+    k[0] = k[1] = s;
+    km *= s;
+  } else {
+    if (now % 4200 < 130) k[0] = k[1] = 0;            // blink
+    if (turn > 0.15f) k[1] = 0.35f;                   // turning left: look left
+    if (turn < -0.15f) k[0] = 0.35f;                  // turning right: look right
+    if (mouthStyle == 1) {                            // talk: chatter while it moves
+      float move = clampf(fabsf(thr) * 2 + fabsf(turn), 0, 1);
+      float chat = 0.5f + 0.5f * sinf(now / 55.0f) * sinf(now / 170.0f);
+      km = move > 0.05f ? 0.2f + 0.8f * chat * move : 0.55f;
+    }
+  }
+  for (int e = 0; e < 2; e++) {
+    float s = k[e] * eyeBright / 255.0f;
+    px[e][0] = r * s;
+    px[e][1] = g * s;
+    px[e][2] = b * s;
+  }
+  float sm = km * eyeBright / 255.0f;
+  px[2][0] = mouthR * sm;
+  px[2][1] = mouthG * sm;
+  px[2][2] = mouthB * sm;
+  eyesWrite(px);
+}
+
+// ------------------------------------------------------------------ MPU6050 (yaw only)
+const uint8_t MPU = 0x68;
+
+void mpuWrite(uint8_t reg, uint8_t v) {
+  Wire.beginTransmission(MPU);
+  Wire.write(reg);
+  Wire.write(v);
+  Wire.endTransmission();
+}
+
+bool mpuReadGz(int16_t &gz) {
+  Wire.beginTransmission(MPU);
+  Wire.write(0x47);
+  if (Wire.endTransmission(false) != 0) return false;
+  if (Wire.requestFrom(MPU, (uint8_t)2) != 2) return false;
+  gz = (int16_t)((Wire.read() << 8) | Wire.read());
+  return true;
+}
+
+bool imuInit() {
+  Wire.begin(PIN_SDA, PIN_SCL, 400000);
+  Wire.beginTransmission(MPU);
+  if (Wire.endTransmission() != 0) return false;
+  mpuWrite(0x6B, 0x00);  // wake up
+  mpuWrite(0x1A, 0x03);  // 44 Hz low-pass
+  mpuWrite(0x1B, 0x08);  // +/-500 deg/s -> 65.5 LSB per deg/s
+  delay(100);
+  double sum = 0;
+  int n = 0;
+  for (int i = 0; i < 400; i++) {  // keep the robot still for ~1 s at power-on
+    int16_t gz;
+    if (mpuReadGz(gz)) {
+      sum += gz;
+      n++;
+    }
+    delay(2);
+  }
+  if (n < 300) return false;
+  gyroBias = sum / n;
+  return true;
+}
+
+void imuUpdate(float dt, bool idle) {
+  int16_t gz;
+  if (!mpuReadGz(gz)) return;
+  float raw = gz - gyroBias;
+  if (idle && fabsf(raw) < 3 * 65.5f) gyroBias += 0.002f * raw;  // slowly cancel drift while parked
+  yawRate = GYRO_SIGN * raw / 65.5f;                              // deg/s, + = turning left
+  heading = wrap180(heading + yawRate * dt);
+}
+
+// ------------------------------------------------------------------ battery
+void batteryUpdate(uint32_t now) {
+  if (PIN_VBAT < 0) return;
+  vbat = analogReadMilliVolts(PIN_VBAT) * 2 / 1000.0f;
+  if (vbat > 1.0f && vbat < LOW_BAT_V) {
+    if (!lowSince) lowSince = now;
+    if (now - lowSince > 3000) lowBat = true;
+  } else {
+    lowSince = 0;
+  }
+}
+
+// ------------------------------------------------------------------ driving
+void controlStep(float dt, uint32_t now) {
+  bool fresh = now - lastCmdMs < FAILSAFE_MS;
+  float x = fresh ? cmdX : 0, y = fresh ? cmdY : 0;
+  float tThr = 0, tTurn = 0;
+
+  if (testMotor && now < testUntil) {
+    setMotor(PIN_L_A, PIN_L_B, testMotor == 'L' ? 0.5f : 0, invL);
+    setMotor(PIN_R_A, PIN_R_B, testMotor == 'R' ? 0.5f : 0, invR);
+    thr = turn = 0;
+    return;
+  }
+  testMotor = 0;
+
+  float r = clampf(sqrtf(x * x + y * y), 0, 1);
+  if (lowBat || r < 0.12f) {
+    tThr = 0;
+    tTurn = 0;
+  } else if (mode == 1 && imuOk && !cmdRaw) {
+    float joyAngle = atan2f(-x, y) * 180.0f / PI;    // up = 0, left = +90
+    float err = wrap180(headingRef + joyAngle - heading);
+    tTurn = clampf(KP_HEAD * err - KD_HEAD * yawRate, -MAX_TURN, MAX_TURN);
+    tThr = fabsf(err) > 50 ? 0 : r * maxSpeed * cosf(err * PI / 180.0f);
+  } else {
+    tThr = y * maxSpeed;
+    tTurn = -x * MAX_TURN * (0.5f + 0.5f * maxSpeed);
+  }
+
+  thr = approach(thr, tThr, THR_SLEW * dt);
+  turn = approach(turn, tTurn, TURN_SLEW * dt);
+  float l = thr - turn, rr = thr + turn;
+  float m = fmaxf(1.0f, fmaxf(fabsf(l), fabsf(rr)));
+  outL = l / m;
+  outR = rr / m;
+  setMotor(PIN_L_A, PIN_L_B, outL, invL);
+  setMotor(PIN_R_A, PIN_R_B, outR, invR);
+}
+
+// ------------------------------------------------------------------ web
+void savePrefs() {
+  prefs.putBool("invL", invL);
+  prefs.putBool("invR", invR);
+  prefs.putFloat("max", maxSpeed);
+  prefs.putInt("mode", mode);
+  prefs.putUChar("r", eyeR);
+  prefs.putUChar("g", eyeG);
+  prefs.putUChar("b", eyeB);
+  prefs.putUChar("br", eyeBright);
+  prefs.putUChar("mr", mouthR);
+  prefs.putUChar("mg", mouthG);
+  prefs.putUChar("mb", mouthB);
+  prefs.putInt("ms", mouthStyle);
+}
+
+void loadPrefs() {
+  invL = prefs.getBool("invL", invL);
+  invR = prefs.getBool("invR", invR);
+  maxSpeed = prefs.getFloat("max", maxSpeed);
+  mode = prefs.getInt("mode", mode);
+  eyeR = prefs.getUChar("r", eyeR);
+  eyeG = prefs.getUChar("g", eyeG);
+  eyeB = prefs.getUChar("b", eyeB);
+  eyeBright = prefs.getUChar("br", eyeBright);
+  mouthR = prefs.getUChar("mr", mouthR);
+  mouthG = prefs.getUChar("mg", mouthG);
+  mouthB = prefs.getUChar("mb", mouthB);
+  mouthStyle = prefs.getInt("ms", mouthStyle);
+}
+
+void handleJoy() {
+  cmdX = clampf(server.arg("x").toFloat(), -1, 1);
+  cmdY = clampf(server.arg("y").toFloat(), -1, 1);
+  cmdRaw = server.hasArg("raw");
+  lastCmdMs = millis();
+  clientSeen = true;
+  server.send(204);
+}
+
+void handleSet() {
+  bool save = false;
+  if (server.hasArg("mode")) {
+    mode = server.arg("mode").toInt() == 1 && imuOk ? 1 : 0;
+    save = true;
+  }
+  if (server.hasArg("max")) {
+    maxSpeed = clampf(server.arg("max").toFloat(), 0.2f, 1.0f);
+    save = true;
+  }
+  if (server.hasArg("eye")) {  // rrggbb
+    long c = strtol(server.arg("eye").c_str(), nullptr, 16);
+    eyeR = (c >> 16) & 0xFF;
+    eyeG = (c >> 8) & 0xFF;
+    eyeB = c & 0xFF;
+    save = true;
+  }
+  if (server.hasArg("mouth")) {  // rrggbb
+    long c = strtol(server.arg("mouth").c_str(), nullptr, 16);
+    mouthR = (c >> 16) & 0xFF;
+    mouthG = (c >> 8) & 0xFF;
+    mouthB = c & 0xFF;
+    save = true;
+  }
+  if (server.hasArg("ms")) {
+    mouthStyle = constrain(server.arg("ms").toInt(), 0, 2);
+    save = true;
+  }
+  if (server.hasArg("br")) {
+    eyeBright = clampf(server.arg("br").toInt(), 0, 255);
+    save = true;
+  }
+  if (server.hasArg("invL")) {
+    invL = server.arg("invL") == "1";
+    save = true;
+  }
+  if (server.hasArg("invR")) {
+    invR = server.arg("invR") == "1";
+    save = true;
+  }
+  if (server.hasArg("aim")) headingRef = heading;  // "joystick up" = where the eyes point now
+  if (server.hasArg("test")) {
+    testMotor = server.arg("test") == "L" ? 'L' : 'R';
+    testUntil = millis() + 800;
+  }
+  if (save) savePrefs();
+  clientSeen = true;
+  server.send(204);
+}
+
+void handleStatus() {
+  char buf[320];
+  snprintf(buf, sizeof(buf),
+           "{\"imu\":%d,\"mode\":%d,\"max\":%.2f,\"head\":%.0f,\"vbat\":%.2f,\"low\":%d,"
+           "\"invL\":%d,\"invR\":%d,\"eye\":\"%02x%02x%02x\",\"br\":%d,\"l\":%.2f,\"r\":%.2f,"
+           "\"mouth\":\"%02x%02x%02x\",\"ms\":%d}",
+           imuOk, mode, maxSpeed, wrap180(heading - headingRef), vbat, lowBat, invL, invR, eyeR, eyeG, eyeB,
+           eyeBright, outL, outR, mouthR, mouthG, mouthB, mouthStyle);
+  server.send(200, "application/json", buf);
+}
+
+void handleRoot() { server.send_P(200, "text/html", PAGE_HTML); }
+
+// ------------------------------------------------------------------ main
+void setup() {
+  Serial.begin(115200);
+  motorsInit();
+  eyesInit();
+  prefs.begin("lik", false);
+  loadPrefs();
+
+  imuOk = imuInit();
+  if (!imuOk) mode = 0;
+  Serial.printf("MPU6050: %s\n", imuOk ? "found" : "not found (tank mode only)");
+
+  WiFi.mode(WIFI_AP);
+  WiFi.softAP(AP_SSID, AP_PASS);
+  WiFi.setTxPower(WIFI_POWER_8_5dBm);  // less current spike on a single Li-ion; plenty for one room
+  dns.start(53, "*", WiFi.softAPIP());  // any address opens the control page
+
+  server.on("/", handleRoot);
+  server.on("/j", handleJoy);
+  server.on("/set", handleSet);
+  server.on("/s", handleStatus);
+  server.onNotFound(handleRoot);
+  server.begin();
+  Serial.printf("Wi-Fi \"%s\" ready, open http://%s\n", AP_SSID, WiFi.softAPIP().toString().c_str());
+}
+
+void loop() {
+  static uint32_t lastCtl = micros(), lastEye = 0, lastBat = 0;
+  dns.processNextRequest();
+  server.handleClient();
+
+  uint32_t nowUs = micros();
+  if (nowUs - lastCtl >= 5000) {  // 200 Hz
+    float dt = (nowUs - lastCtl) / 1e6f;
+    lastCtl = nowUs;
+    uint32_t now = millis();
+    bool idle = now - lastCmdMs > 1500 && fabsf(thr) < 0.01f && fabsf(turn) < 0.01f;
+    if (imuOk) imuUpdate(dt, idle);
+    controlStep(dt, now);
+  }
+  uint32_t now = millis();
+  if (now - lastEye >= 30) {
+    lastEye = now;
+    eyesUpdate(now);
+  }
+  if (now - lastBat >= 500) {
+    lastBat = now;
+    batteryUpdate(now);
+  }
+}
