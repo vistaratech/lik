@@ -1,0 +1,1524 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#FEF5E1">
+  <title>LIK — Pocket Robot Ball (ESP32-C3 + 3D Printable)</title>
+  <style>
+    :root {
+      --bg: #FEF5E1;
+      --ink: #141414;
+      --red: #ED4027;
+      --blue: #154586;
+      --sand: #F4E9D0;
+      --mute: #6b6457;
+      --line: rgba(20, 20, 20, 0.14);
+      --disp: "Archivo", "HelveticaNeue-CondensedBlack", "Arial Narrow", "Roboto Condensed", Impact, system-ui, sans-serif;
+      --body: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      --mono: "JetBrains Mono", ui-monospace, Menlo, "Roboto Mono", Consolas, monospace;
+      --key: inset 0 -3px 0 rgba(0, 0, 0, .18);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+    }
+
+    html, body {
+      background: var(--bg);
+      color: var(--ink);
+      font: 500 15px/1.5 var(--body);
+      scroll-behavior: smooth;
+      overflow-x: hidden;
+    }
+
+    a {
+      color: inherit;
+    }
+
+    .disp {
+      font-family: var(--disp);
+      font-weight: 900;
+      text-transform: uppercase;
+      letter-spacing: -0.015em;
+      line-height: 0.94;
+      font-stretch: condensed;
+    }
+
+    .mono {
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .topbar {
+      background: var(--ink);
+      color: var(--bg);
+      text-align: center;
+      padding: 8px 14px;
+    }
+
+    .wrap {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 0 20px 56px;
+    }
+
+    header.nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      padding: 18px 0 12px;
+      border-bottom: 1.5px solid var(--line);
+    }
+
+    .logo {
+      font-size: 28px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      text-decoration: none;
+    }
+
+    .logo i {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--red);
+      display: inline-block;
+      margin-top: 2px;
+    }
+
+    .nav-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      border-radius: 999px;
+      padding: 7px 13px;
+      text-decoration: none;
+      box-shadow: inset 0 0 0 1.5px var(--ink);
+      transition: background 0.15s, color 0.15s;
+    }
+
+    .pill:hover {
+      background: var(--ink);
+      color: var(--bg);
+    }
+
+    .pill b {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #1f9d55;
+      box-shadow: 0 0 0 3px #1f9d5533;
+    }
+
+    .hero-grid {
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 28px;
+      align-items: center;
+      padding: 36px 0 28px;
+    }
+
+    @media (max-width: 860px) {
+      .hero-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .hero-copy h1 {
+      font-size: clamp(46px, 8vw, 84px);
+      margin: 10px 0 16px;
+    }
+
+    .hero-copy h1 span {
+      color: var(--red);
+    }
+
+    .hero-copy p.lead {
+      font-size: 16px;
+      color: var(--mute);
+      max-width: 56ch;
+      margin-bottom: 20px;
+    }
+
+    .specs {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+      margin-bottom: 22px;
+    }
+
+    .spec {
+      background: var(--sand);
+      border-radius: 14px;
+      padding: 12px 14px;
+    }
+
+    .spec .mono {
+      color: var(--mute);
+      display: block;
+      margin-bottom: 3px;
+    }
+
+    .spec strong {
+      font-size: 15px;
+    }
+
+    .cta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      border: 0;
+      border-radius: 999px;
+      padding: 13px 20px;
+      font: 600 14px var(--body);
+      cursor: pointer;
+      text-decoration: none;
+      box-shadow: var(--key);
+      color: var(--bg);
+      background: var(--red);
+      white-space: nowrap;
+    }
+
+    .btn.dark {
+      background: var(--ink);
+      color: var(--bg);
+    }
+
+    .btn.ghost {
+      background: none;
+      color: var(--ink);
+      box-shadow: inset 0 0 0 1.5px var(--ink);
+    }
+
+    .btn:active {
+      transform: translateY(1px);
+    }
+
+    .card {
+      border-radius: 20px;
+      padding: 20px;
+      background: var(--sand);
+    }
+
+    .card.line {
+      background: var(--bg);
+      box-shadow: inset 0 0 0 1.5px var(--ink);
+    }
+
+    .card.red {
+      background: var(--red);
+      color: var(--bg);
+    }
+
+    .card.blue {
+      background: var(--blue);
+      color: var(--bg);
+    }
+
+    .section-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin: 42px 0 16px;
+      padding-top: 24px;
+      border-top: 1.5px solid var(--line);
+    }
+
+    .section-head h2 {
+      font-size: clamp(28px, 4vw, 38px);
+    }
+
+    .num {
+      color: var(--red);
+    }
+
+    /* Interactive Controller Demo (from firmware/Lik/page.h) */
+    .demo-shell {
+      display: grid;
+      grid-template-columns: 420px 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+
+    @media (max-width: 920px) {
+      .demo-shell {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .phone-frame {
+      background: var(--bg);
+      border-radius: 26px;
+      padding: 16px;
+      box-shadow: inset 0 0 0 2px var(--ink), 0 12px 30px rgba(20, 20, 20, 0.08);
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    .phone-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+
+    .face-preview {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+
+    #pet {
+      width: 108px;
+      height: 108px;
+      flex: none;
+    }
+
+    @keyframes blink {
+      0%, 94%, 100% { transform: scaleY(1); }
+      97% { transform: scaleY(0.1); }
+    }
+
+    #eyes {
+      animation: blink 4.2s infinite;
+      transform-origin: 52px 48px;
+    }
+
+    @keyframes talk {
+      0%, 100% { transform: scaleY(1); }
+      30% { transform: scaleY(0.35); }
+      60% { transform: scaleY(1.25); }
+    }
+
+    #mouth {
+      transform-origin: 52px 70px;
+      transition: opacity 0.2s;
+    }
+
+    #mouth.talk {
+      animation: talk 0.45s infinite;
+    }
+
+    #mouth.off {
+      opacity: 0.15;
+    }
+
+    .seg {
+      display: flex;
+      gap: 6px;
+      background: var(--sand);
+      border-radius: 999px;
+      padding: 5px;
+      margin-bottom: 12px;
+    }
+
+    .seg button {
+      flex: 1;
+      border: 0;
+      background: none;
+      color: var(--ink);
+      font: 600 13px var(--body);
+      padding: 10px 8px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+
+    .seg button.on {
+      background: var(--ink);
+      color: var(--bg);
+      box-shadow: var(--key);
+    }
+
+    .seg.mini {
+      background: #0000002a;
+      margin: 0;
+      padding: 3px;
+    }
+
+    .seg.mini button {
+      color: var(--bg);
+      padding: 6px 10px;
+      font-size: 12px;
+    }
+
+    .seg.mini button.on {
+      background: var(--bg);
+      color: var(--ink);
+    }
+
+    .stage {
+      background: var(--sand);
+      border-radius: 18px;
+      padding: 14px;
+    }
+
+    .head-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 8px;
+    }
+
+    #joy {
+      position: relative;
+      width: min(74vw, 240px);
+      aspect-ratio: 1;
+      margin: 4px auto 0;
+      border-radius: 50%;
+      background: var(--bg);
+      box-shadow: inset 0 0 0 2.5px var(--ink), inset 0 0 0 14px var(--bg), inset 0 0 0 15.5px #14141422;
+      touch-action: none;
+      cursor: grab;
+    }
+
+    #joy.act {
+      cursor: grabbing;
+    }
+
+    #joy .ax {
+      position: absolute;
+      background: #14141418;
+    }
+
+    #joy .v {
+      left: 50%;
+      top: 14%;
+      bottom: 14%;
+      width: 1.5px;
+    }
+
+    #joy .h {
+      top: 50%;
+      left: 14%;
+      right: 14%;
+      height: 1.5px;
+    }
+
+    #joy .lab {
+      position: absolute;
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.1em;
+      color: var(--mute);
+    }
+
+    #knob {
+      position: absolute;
+      width: 33%;
+      aspect-ratio: 1;
+      left: 33.5%;
+      top: 33.5%;
+      border-radius: 50%;
+      background: var(--red);
+      box-shadow: 0 0 0 2.5px var(--ink), inset 0 -6px 0 rgba(0, 0, 0, .2), 0 6px 0 -1px #14141433;
+      pointer-events: none;
+      transition: transform 0.08s;
+    }
+
+    #knob:after {
+      content: "";
+      position: absolute;
+      left: 24%;
+      top: 18%;
+      width: 22%;
+      height: 16%;
+      border-radius: 50%;
+      background: #fef5e166;
+    }
+
+    #joy.act #knob {
+      transform: scale(0.95);
+    }
+
+    .read {
+      display: flex;
+      justify-content: space-between;
+      margin-top: 10px;
+      color: var(--mute);
+    }
+
+    .ctl-stack {
+      display: grid;
+      gap: 14px;
+    }
+
+    .sw {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin: 6px 0;
+    }
+
+    .sw button {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      border: 0;
+      cursor: pointer;
+      box-shadow: 0 0 0 2px var(--ink), inset 0 -3px 0 rgba(0, 0, 0, .2);
+    }
+
+    .sw button.on {
+      box-shadow: 0 0 0 2px var(--ink), 0 0 0 5px var(--bg);
+    }
+
+    input[type=range] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 26px;
+      background: none;
+      margin: 4px 0 0;
+      cursor: pointer;
+    }
+
+    input[type=range]::-webkit-slider-runnable-track {
+      height: 8px;
+      border-radius: 99px;
+      background: var(--ink);
+    }
+
+    input[type=range]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 24px;
+      height: 24px;
+      margin-top: -8px;
+      border-radius: 50%;
+      background: var(--red);
+      box-shadow: 0 0 0 2.5px var(--ink), inset 0 -3px 0 rgba(0, 0, 0, .2);
+    }
+
+    .card.red input[type=range]::-webkit-slider-runnable-track {
+      background: #fef5e1;
+    }
+
+    .card.red input[type=range]::-webkit-slider-thumb {
+      background: var(--ink);
+      box-shadow: 0 0 0 2.5px var(--bg);
+    }
+
+    #dial {
+      width: 56px;
+      height: 56px;
+      border-radius: 50%;
+      box-shadow: inset 0 0 0 1.5px var(--bg);
+      position: relative;
+      flex: none;
+    }
+
+    #needle {
+      position: absolute;
+      left: 50%;
+      top: 7px;
+      width: 4px;
+      height: 21px;
+      margin-left: -2px;
+      border-radius: 2px;
+      background: var(--red);
+      transform-origin: 50% 21px;
+    }
+
+    #dial:after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 8px;
+      height: 8px;
+      margin: -4px;
+      border-radius: 50%;
+      background: var(--bg);
+    }
+
+    /* Media & 3D STL Viewer */
+    .media-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+    }
+
+    @media (max-width: 860px) {
+      .media-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    video, .gallery-main img {
+      width: 100%;
+      display: block;
+      border-radius: 14px;
+      background: #fff;
+      border: 1.5px solid var(--line);
+    }
+
+    .thumbs {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .thumb-btn {
+      border: 1.5px solid var(--line);
+      background: #fff;
+      border-radius: 10px;
+      padding: 4px;
+      cursor: pointer;
+      text-align: left;
+    }
+
+    .thumb-btn.on {
+      border-color: var(--red);
+      box-shadow: 0 0 0 2px var(--red);
+    }
+
+    .thumb-btn img {
+      width: 100%;
+      height: 58px;
+      object-fit: cover;
+      border-radius: 6px;
+      display: block;
+    }
+
+    .thumb-btn span {
+      display: block;
+      font-family: var(--mono);
+      font-size: 9px;
+      padding: 4px 2px 2px;
+      color: var(--ink);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* STL Viewer + Parts */
+    .stl-layout {
+      display: grid;
+      grid-template-columns: 1.05fr 0.95fr;
+      gap: 20px;
+      align-items: start;
+    }
+
+    @media (max-width: 900px) {
+      .stl-layout {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .viewer-box {
+      position: relative;
+      background: #141414;
+      color: var(--bg);
+      border-radius: 20px;
+      overflow: hidden;
+      padding: 14px;
+    }
+
+    #stlCanvas {
+      width: 100%;
+      height: 360px;
+      display: block;
+      border-radius: 12px;
+      background: radial-gradient(circle at 50% 35%, #262522, #111110);
+      cursor: grab;
+      touch-action: none;
+    }
+
+    #stlCanvas:active {
+      cursor: grabbing;
+    }
+
+    .viewer-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .parts-tabs {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+
+    .parts-list {
+      display: grid;
+      gap: 8px;
+      max-height: 410px;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+
+    .part-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      background: var(--sand);
+      padding: 10px 12px;
+      border-radius: 12px;
+      border: 1.5px solid transparent;
+    }
+
+    .part-row.active {
+      border-color: var(--red);
+      background: #fff9ec;
+    }
+
+    .part-meta strong {
+      display: block;
+      font-size: 13px;
+    }
+
+    .part-meta span {
+      color: var(--mute);
+      font-size: 12px;
+    }
+
+    .part-actions {
+      display: flex;
+      gap: 6px;
+      flex: none;
+    }
+
+    .mini-btn {
+      border: 0;
+      border-radius: 999px;
+      padding: 6px 11px;
+      font: 600 12px var(--body);
+      cursor: pointer;
+      text-decoration: none;
+      background: var(--ink);
+      color: var(--bg);
+    }
+
+    .mini-btn.view {
+      background: var(--red);
+    }
+
+    /* Hardware & Setup */
+    .cols-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 18px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 10px;
+      font-size: 14px;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 8px 6px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    th {
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--mute);
+    }
+
+    .steps-list {
+      list-style: none;
+      padding: 0;
+      margin-top: 10px;
+    }
+
+    .steps-list li {
+      display: flex;
+      gap: 12px;
+      padding: 10px 0;
+      border-top: 1px solid var(--line);
+    }
+
+    .steps-list li:first-child {
+      border-top: 0;
+    }
+
+    code {
+      font-family: var(--mono);
+      font-size: 12px;
+      background: rgba(20, 20, 20, 0.08);
+      padding: 2px 6px;
+      border-radius: 6px;
+      text-transform: none;
+      letter-spacing: 0;
+    }
+
+    footer {
+      margin-top: 44px;
+      padding-top: 18px;
+      border-top: 1.5px solid var(--line);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      color: var(--mute);
+    }
+  </style>
+</head>
+<body>
+  <div class="topbar mono">
+    LIK Robot Ball &middot; Hardware AP: Wi-Fi "LIK" &rarr; http://192.168.4.1 &middot; Web Showcase &amp; Simulator
+  </div>
+
+  <div class="wrap">
+    <header class="nav">
+      <a href="#top" class="logo disp">LIK<i></i></a>
+      <nav class="nav-links">
+        <a href="#controller" class="pill mono"><b></b>Controller Demo</a>
+        <a href="#previews" class="pill mono">Renders &amp; Video</a>
+        <a href="#stl-parts" class="pill mono">3D Parts (.STL)</a>
+        <a href="#firmware" class="pill mono">ESP32-C3 Setup</a>
+      </nav>
+    </header>
+
+    <section class="hero-grid" id="top">
+      <div class="hero-copy">
+        <div class="mono"><span class="num">&#9679;</span> 100 mm Pendulum-Drive Robot &middot; ESP32-C3</div>
+        <h1 class="disp">Roll<br>any<br><span>way.</span></h1>
+        <p class="lead">
+          Open-source 100&nbsp;mm rolling robot ball driven by two N20 motors, an ESP32-C3 Super Mini,
+          a DRV8833 motor driver, a single 18650 cell, and three glowing WS2812 face LEDs.
+        </p>
+        <div class="specs">
+          <div class="spec"><span class="mono">Diameter</span><strong>100 mm shell</strong></div>
+          <div class="spec"><span class="mono">Controller</span><strong>ESP32-C3 Super Mini</strong></div>
+          <div class="spec"><span class="mono">Drive</span><strong>2&times; N20 + DRV8833</strong></div>
+          <div class="spec"><span class="mono">Control Page</span><strong>192.168.4.1 (AP)</strong></div>
+        </div>
+        <div class="cta-row">
+          <a class="btn" href="#controller">Try Controller Demo</a>
+          <a class="btn dark" href="#stl-parts">Inspect &amp; Download STLs</a>
+          <a class="btn ghost" href="make_robotic_ball.py" download>CAD Script (.py)</a>
+        </div>
+      </div>
+
+      <div class="card line">
+        <div class="head-row">
+          <span class="mono"><span class="num">00</span> &middot; v2 Bowl Assembly</span>
+          <span class="mono">v2_bowl</span>
+        </div>
+        <img src="v2_bowl/preview_v2_face_glow.png" alt="LIK v2 simulated face glow" style="width:100%;border-radius:14px;background:#fff;border:1.5px solid var(--line);">
+        <p style="font-size:13px;color:var(--mute);margin-top:10px;">
+          Note: The live robot controller UI lives in <code>firmware/Lik/page.h</code> and is served directly by the
+          ESP32-C3 at <code>http://192.168.4.1</code> when your phone joins Wi-Fi <code>LIK</code>. Below is an
+          interactive browser simulation of that exact interface.
+        </p>
+      </div>
+    </section>
+
+    <!-- 01: Interactive Controller Simulator -->
+    <div class="section-head" id="controller">
+      <div>
+        <div class="mono"><span class="num">01</span> &middot; Live Browser Simulation</div>
+        <h2 class="disp">Phone Controller Preview</h2>
+      </div>
+      <span class="mono" style="color:var(--mute)">Mirrors firmware/Lik/page.h</span>
+    </div>
+
+    <div class="demo-shell">
+      <div class="phone-frame">
+        <div class="phone-top">
+          <div class="logo disp" style="font-size:22px">LIK<i></i></div>
+          <div class="pill mono"><b></b><span id="sttxt">Demo · Gyro</span></div>
+        </div>
+
+        <div class="face-preview">
+          <div>
+            <div class="mono"><span class="num">&#9679;</span> Simulator</div>
+            <p id="lead" style="font-size:13px;color:var(--mute);margin-top:4px;max-width:210px;">
+              Drag the stick. Let go and it stops.
+            </p>
+          </div>
+          <svg id="pet" viewBox="0 0 104 104" aria-hidden="true">
+            <circle cx="52" cy="54" r="44" fill="#fff9ec" stroke="#141414" stroke-width="3"/>
+            <path d="M12 58a40 40 0 0 0 80 0" fill="none" stroke="#14141422" stroke-width="3"/>
+            <g id="eyes">
+              <g id="look">
+                <circle id="eL" cx="38" cy="46" r="8" fill="#33d1ff"/>
+                <circle id="eR" cx="66" cy="46" r="8" fill="#33d1ff"/>
+                <circle cx="35" cy="43" r="2.4" fill="#fff"/>
+                <circle cx="63" cy="43" r="2.4" fill="#fff"/>
+              </g>
+            </g>
+            <path id="mouth" d="M40 66 Q52 76 64 66" fill="none" stroke="#33d1ff" stroke-width="5" stroke-linecap="round"/>
+            <ellipse cx="52" cy="100" rx="26" ry="3" fill="#14141422"/>
+          </svg>
+        </div>
+
+        <div class="seg" role="tablist">
+          <button id="mTank" class="on" type="button">Tank</button>
+          <button id="mComp" type="button">Compass &middot; gyro</button>
+        </div>
+
+        <div class="stage">
+          <div class="head-row">
+            <span class="mono"><span class="num">01</span> &middot; Drive</span>
+            <span class="mono" id="modeTag">Tank mode</span>
+          </div>
+          <div id="joy">
+            <div class="ax v"></div>
+            <div class="ax h"></div>
+            <span class="lab" id="lU" style="top:5%;left:50%;transform:translateX(-50%)">FWD</span>
+            <span class="lab" id="lD" style="bottom:5%;left:50%;transform:translateX(-50%)">REV</span>
+            <span class="lab" id="lL" style="left:5%;top:50%;transform:translateY(-50%)">L</span>
+            <span class="lab" id="lR" style="right:5%;top:50%;transform:translateY(-50%)">R</span>
+            <div id="knob"></div>
+          </div>
+          <div class="read mono">
+            <span id="rdL">L +0.00</span>
+            <span id="rdR">R +0.00</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="ctl-stack">
+        <div class="card blue" id="aim" style="display:none">
+          <div class="head-row">
+            <span class="mono"><span class="num" style="color:#fef5e1">02</span> &middot; Aim (Compass Mode)</span>
+            <span class="mono" id="hdg">0&deg;</span>
+          </div>
+          <div style="display:flex;gap:14px;align-items:center;">
+            <div id="dial"><div id="needle"></div></div>
+            <p style="font-size:13px;opacity:0.9;">
+              Turn the ball until its eyes look away from you, then tap Set forward. Now the stick points where the ball rolls.
+            </p>
+          </div>
+          <div style="display:flex;gap:8px;margin-top:12px;">
+            <button class="btn ghost" id="rotL" type="button" style="color:#FEF5E1;box-shadow:inset 0 0 0 1.5px #FEF5E1">&#8634; Turn left</button>
+            <button class="btn ghost" id="rotR" type="button" style="color:#FEF5E1;box-shadow:inset 0 0 0 1.5px #FEF5E1">Turn right &#8635;</button>
+            <button class="btn" id="setFwd" type="button">Set forward</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="head-row">
+            <span class="mono"><span class="num">03</span> &middot; Max Speed</span>
+            <span class="disp" id="spdv" style="font-size:34px">60%</span>
+          </div>
+          <input type="range" id="spd" min="20" max="100" value="60" aria-label="Speed">
+          <div class="read mono"><span>Chill (20%)</span><span>Zoom (100%)</span></div>
+        </div>
+
+        <div class="card red">
+          <div class="head-row">
+            <span class="mono" style="color:#fef5e1cc"><span class="num" style="color:var(--ink)">04</span> &middot; Face LEDs</span>
+            <span class="disp" style="font-size:24px">Glow</span>
+          </div>
+          <div class="head-row" style="margin-bottom:2px">
+            <span class="mono" style="color:#fef5e1cc">Eyes</span>
+            <span class="mono" id="eyeName" style="color:#fef5e1cc">Ice</span>
+          </div>
+          <div class="sw" id="sw"></div>
+
+          <div class="head-row" style="margin-top:12px;margin-bottom:4px">
+            <span class="mono" style="color:#fef5e1cc">Mouth</span>
+            <div class="seg mini" id="ms">
+              <button data-s="0" class="on" type="button">Smile</button>
+              <button data-s="1" type="button">Talk</button>
+              <button data-s="2" type="button">Off</button>
+            </div>
+          </div>
+          <div class="sw" id="swm"></div>
+
+          <div class="head-row" style="margin-top:10px;margin-bottom:0">
+            <span class="mono" style="color:#fef5e1cc">Brightness</span>
+            <span class="mono" id="brv" style="color:#fef5e1cc">160 / 255</span>
+          </div>
+          <input type="range" id="br" min="0" max="255" value="160" aria-label="Eye brightness">
+        </div>
+      </div>
+    </div>
+
+    <!-- 02: Assembly Video & Renders -->
+    <div class="section-head" id="previews">
+      <div>
+        <div class="mono"><span class="num">02</span> &middot; Visuals</div>
+        <h2 class="disp">Assembly &amp; Renders</h2>
+      </div>
+      <span class="mono" style="color:var(--mute)">v1 &amp; v2_bowl previews</span>
+    </div>
+
+    <div class="media-grid">
+      <div class="card">
+        <div class="head-row">
+          <span class="mono">Assembly Simulation</span>
+          <a href="assembly_simulation.mp4" download class="mono">Download MP4</a>
+        </div>
+        <video controls playsinline muted loop preload="metadata" src="assembly_simulation.mp4"></video>
+      </div>
+
+      <div class="card">
+        <div class="head-row">
+          <span class="mono" id="galTitle">v2 Face Glow</span>
+          <span class="mono" style="color:var(--mute)">Click thumbnail</span>
+        </div>
+        <div class="gallery-main">
+          <img id="galMain" src="v2_bowl/preview_v2_face_glow.png" alt="LIK render preview">
+        </div>
+        <div class="thumbs" id="galThumbs"></div>
+      </div>
+    </div>
+
+    <!-- 03: Interactive 3D STL Viewer & Parts -->
+    <div class="section-head" id="stl-parts">
+      <div>
+        <div class="mono"><span class="num">03</span> &middot; 3D Print Files</div>
+        <h2 class="disp">Interactive STL Inspector</h2>
+      </div>
+      <span class="mono" style="color:var(--mute)">Drag to orbit &middot; Scroll to zoom</span>
+    </div>
+
+    <div class="stl-layout">
+      <div class="viewer-box">
+        <div class="head-row" style="margin-bottom:8px;">
+          <span class="mono" id="stlName">3_chassis.stl</span>
+          <span class="mono" id="stlStats" style="color:#bdb5a6">Loading mesh...</span>
+        </div>
+        <canvas id="stlCanvas" width="640" height="360"></canvas>
+        <div class="viewer-bar">
+          <span class="mono" style="color:#bdb5a6">Drag to rotate &middot; Wheel to zoom</span>
+          <div style="display:flex;gap:6px;">
+            <button class="mini-btn" id="stlReset" type="button">Reset view</button>
+            <button class="mini-btn view" id="stlSpin" type="button">Auto-spin: On</button>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <div class="parts-tabs">
+          <button class="pill mono" id="tabV2" type="button" style="background:var(--ink);color:var(--bg);cursor:pointer;">v2_bowl (8 parts)</button>
+          <button class="pill mono" id="tabV1" type="button" style="cursor:pointer;">v1 root (9 parts)</button>
+        </div>
+        <div class="parts-list" id="partsList"></div>
+      </div>
+    </div>
+
+    <!-- 04: Hardware BOM, Pinout & Firmware Guide -->
+    <div class="section-head" id="firmware">
+      <div>
+        <div class="mono"><span class="num">04</span> &middot; Build &amp; Flash</div>
+        <h2 class="disp">ESP32-C3 Firmware &amp; Wiring</h2>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <a class="mini-btn" href="firmware/Lik/Lik.ino" download>Lik.ino</a>
+        <a class="mini-btn" href="firmware/Lik/page.h" download>page.h</a>
+      </div>
+    </div>
+
+    <div class="cols-2">
+      <div class="card">
+        <div class="mono"><span class="num">A</span> &middot; Pinout (firmware/Lik/Lik.ino)</div>
+        <table>
+          <thead>
+            <tr><th>Component</th><th>Connection</th><th>ESP32-C3 Pin</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Left N20 Motor</td><td>DRV8833 IN1 / IN2</td><td><code>GPIO 3</code>, <code>GPIO 4</code></td></tr>
+            <tr><td>Right N20 Motor</td><td>DRV8833 IN3 / IN4</td><td><code>GPIO 5</code>, <code>GPIO 6</code></td></tr>
+            <tr><td>3&times; WS2812 Face LEDs</td><td>DIN (Left eye, Right eye, Mouth)</td><td><code>GPIO 7</code></td></tr>
+            <tr><td>MPU6050 IMU (optional)</td><td>I2C SDA / SCL</td><td><code>GPIO 8</code>, <code>GPIO 9</code></td></tr>
+            <tr><td>Battery Sense (optional)</td><td>100k / 100k divider</td><td><code>GPIO 0</code> (<code>PIN_VBAT</code>)</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="card line">
+        <div class="mono"><span class="num">B</span> &middot; Quick Start</div>
+        <ol class="steps-list">
+          <li>
+            <span class="mono num">01</span>
+            <div>
+              <strong>Print &amp; Assemble</strong>
+              <p style="font-size:13px;color:var(--mute);">
+                Print the <code>v2_bowl/</code> parts (or regenerate with <code>python make_robotic_ball.py v2</code>).
+                Insert N20 motors, 18650 battery + TP4056 + DRV8833, ESP32-C3, and 3 WS2812 LEDs.
+              </p>
+            </div>
+          </li>
+          <li>
+            <span class="mono num">02</span>
+            <div>
+              <strong>Flash Arduino Firmware</strong>
+              <p style="font-size:13px;color:var(--mute);">
+                Open <code>firmware/Lik/Lik.ino</code>. Select board <em>Nologo ESP32C3 Super Mini</em>
+                (or <em>ESP32C3 Dev Module</em> with <code>USB CDC On Boot = Enabled</code>) and upload.
+              </p>
+            </div>
+          </li>
+          <li>
+            <span class="mono num">03</span>
+            <div>
+              <strong>Connect &amp; Drive</strong>
+              <p style="font-size:13px;color:var(--mute);">
+                Power on and keep still for 1&nbsp;s for gyro bias calibration. Join Wi-Fi SSID
+                <code>LIK</code> (password <code>roboball123</code>) and browse to <code>http://192.168.4.1</code>.
+              </p>
+            </div>
+          </li>
+        </ol>
+      </div>
+    </div>
+
+    <footer>
+      <span class="mono">LIK Robot Ball &middot; vistaratech/lik</span>
+      <span class="mono">100 mm shell &middot; ESP32-C3 &middot; Arduino + Python Manifold CAD</span>
+    </footer>
+  </div>
+
+  <script>
+    // ---------------- 1. Phone Controller Simulator (mirrors firmware/Lik/page.h) ----------------
+    const $ = id => document.getElementById(id);
+    let jx = 0, jy = 0, active = false, raw = false, mode = 0;
+    let eye = '33d1ff', mcol = '33d1ff', mstyle = 0, maxSpd = 0.6, heading = 0, headRef = 0, rotDir = 0;
+
+    const joy = $('joy'), knob = $('knob');
+    function updateOutputs() {
+      const thr = jy * maxSpd;
+      const turn = -jx * 0.55 * (0.5 + 0.5 * maxSpd);
+      let l = thr - turn, r = thr + turn;
+      const m = Math.max(1, Math.abs(l), Math.abs(r));
+      l /= m; r /= m;
+      const sgn = v => (v >= 0 ? '+' : '') + v.toFixed(2);
+      $('rdL').textContent = 'L ' + sgn(l);
+      $('rdR').textContent = 'R ' + sgn(r);
+      const mouth = $('mouth');
+      if (mstyle === 1) {
+        const moving = Math.hypot(jx, jy) > 0.08;
+        mouth.classList.toggle('talk', moving);
+      }
+    }
+
+    function place() {
+      const r = joy.clientWidth / 2, k = knob.clientWidth / 2;
+      knob.style.left = (r + jx * (r - k - 6) - k) + 'px';
+      knob.style.top = (r - jy * (r - k - 6) - k) + 'px';
+      $('look').setAttribute('transform', 'translate(' + (jx * 5).toFixed(1) + ' ' + (-jy * 4).toFixed(1) + ')');
+      updateOutputs();
+    }
+
+    function fromEvent(e) {
+      const b = joy.getBoundingClientRect(), r = b.width / 2, k = knob.clientWidth / 2;
+      let x = (e.clientX - b.left - r) / (r - k - 6);
+      let y = -(e.clientY - b.top - r) / (r - k - 6);
+      const m = Math.hypot(x, y);
+      if (m > 1) { x /= m; y /= m; }
+      jx = x; jy = y; raw = false;
+      place();
+    }
+
+    joy.addEventListener('pointerdown', e => {
+      active = true;
+      joy.classList.add('act');
+      try { joy.setPointerCapture(e.pointerId); } catch (_) {}
+      fromEvent(e);
+    });
+    joy.addEventListener('pointermove', e => { if (active) fromEvent(e); });
+    function release() { active = false; joy.classList.remove('act'); jx = 0; jy = 0; place(); }
+    joy.addEventListener('pointerup', release);
+    joy.addEventListener('pointercancel', release);
+
+    const LBL = { 0: ['FWD', 'REV', 'L', 'R'], 1: ['AWAY', 'TO ME', 'LEFT', 'RIGHT'] };
+    function showMode(m) {
+      mode = m;
+      $('mTank').classList.toggle('on', m === 0);
+      $('mComp').classList.toggle('on', m === 1);
+      $('aim').style.display = m === 1 ? 'block' : 'none';
+      $('modeTag').textContent = m === 1 ? 'Compass mode' : 'Tank mode';
+      ['lU', 'lD', 'lL', 'lR'].forEach((id, i) => $(id).textContent = LBL[m][i]);
+      $('lead').textContent = m === 1 ? 'Push the stick where you want it to roll.' : 'Drag the stick. Let go and it stops.';
+    }
+    $('mTank').onclick = () => showMode(0);
+    $('mComp').onclick = () => showMode(1);
+
+    function holdBtn(id, dir) {
+      const b = $(id);
+      b.addEventListener('pointerdown', () => { rotDir = dir; });
+      const stop = () => { rotDir = 0; };
+      b.addEventListener('pointerup', stop);
+      b.addEventListener('pointercancel', stop);
+      b.addEventListener('pointerleave', stop);
+    }
+    holdBtn('rotL', 1);
+    holdBtn('rotR', -1);
+    $('setFwd').onclick = () => { headRef = heading; updateDial(); };
+
+    function updateDial() {
+      let d = (heading - headRef) % 360;
+      if (d > 180) d -= 360;
+      if (d < -180) d += 360;
+      $('needle').style.transform = 'rotate(' + (-d) + 'deg)';
+      $('hdg').textContent = Math.round(d) + '°';
+    }
+    setInterval(() => {
+      if (rotDir !== 0) {
+        heading += rotDir * 4;
+        updateDial();
+      }
+    }, 50);
+
+    $('spd').oninput = e => {
+      maxSpd = e.target.value / 100;
+      $('spdv').textContent = e.target.value + '%';
+      updateOutputs();
+    };
+
+    const COL = [
+      ['33d1ff', 'Ice'], ['ffffff', 'Snow'], ['2ecc71', 'Mint'],
+      ['ffb020', 'Mango'], ['a855f7', 'Grape'], ['ff3355', 'Angry'], ['000000', 'Sleep']
+    ];
+    function showEye(c) {
+      eye = c;
+      const f = c === '000000' ? '#2a2a2a' : '#' + c;
+      $('eL').setAttribute('fill', f);
+      $('eR').setAttribute('fill', f);
+      const n = COL.find(x => x[0] === c);
+      $('eyeName').textContent = n ? n[1] : '#' + c;
+      [...$('sw').children].forEach(b => b.classList.toggle('on', b.dataset.c === c));
+    }
+    COL.forEach(([c, n]) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.dataset.c = c;
+      b.style.background = '#' + c;
+      b.setAttribute('aria-label', n);
+      b.onclick = () => showEye(c);
+      $('sw').appendChild(b);
+    });
+
+    function showMouth(c, s) {
+      mcol = c; mstyle = s;
+      const m = $('mouth');
+      m.setAttribute('stroke', c === '000000' ? '#2a2a2a' : '#' + c);
+      m.classList.toggle('off', s === 2);
+      m.classList.toggle('talk', s === 1 && Math.hypot(jx, jy) > 0.08);
+      [...$('swm').children].forEach(b => b.classList.toggle('on', b.dataset.c === c));
+      [...$('ms').children].forEach(b => b.classList.toggle('on', +b.dataset.s === s));
+    }
+    COL.filter(x => x[0] !== '000000').forEach(([c, n]) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.dataset.c = c;
+      b.style.background = '#' + c;
+      b.setAttribute('aria-label', 'Mouth ' + n);
+      b.onclick = () => showMouth(c, mstyle);
+      $('swm').appendChild(b);
+    });
+    [...$('ms').children].forEach(b => {
+      b.onclick = () => showMouth(mcol, +b.dataset.s);
+    });
+    $('br').oninput = e => {
+      const v = +e.target.value;
+      $('brv').textContent = v + ' / 255';
+      const op = (0.2 + 0.8 * (v / 255)).toFixed(2);
+      $('eyes').style.opacity = op;
+      $('mouth').style.opacity = mstyle === 2 ? '0.15' : op;
+    };
+
+    showEye(eye);
+    showMouth(mcol, mstyle);
+    place();
+    window.addEventListener('resize', place);
+
+    // ---------------- 2. Preview Gallery ----------------
+    const GALLERY = [
+      { src: 'v2_bowl/preview_v2_face_glow.png', title: 'v2 Face Glow' },
+      { src: 'v2_bowl/preview_v2_assembly.png', title: 'v2 Bowl Assembly' },
+      { src: 'v2_bowl/preview_v2_eyes_glow.png', title: 'v2 Eyes Glow' },
+      { src: 'preview_assembly.png', title: 'v1 Assembly' },
+      { src: 'preview_section.png', title: 'Cross Section' },
+      { src: 'preview_eyes_glow.png', title: 'v1 Eyes Glow' },
+      { src: 'preview_chassis_no_support.png', title: 'No-Support Chassis' }
+    ];
+    const galThumbs = $('galThumbs');
+    GALLERY.forEach((item, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'thumb-btn' + (idx === 0 ? ' on' : '');
+      btn.innerHTML = `<img src="${item.src}" alt="${item.title}"><span>${item.title}</span>`;
+      btn.onclick = () => {
+        $('galMain').src = item.src;
+        $('galTitle').textContent = item.title;
+        [...galThumbs.children].forEach(c => c.classList.remove('on'));
+        btn.classList.add('on');
+      };
+      galThumbs.appendChild(btn);
+    });
+
+    // ---------------- 3. Pure-JS Binary STL Viewer ----------------
+    const PARTS_V2 = [
+      { file: 'v2_bowl/1_shell_bottom_with_lip.stl', name: '1_shell_bottom_with_lip.stl', desc: 'Lower outer hemisphere with snap lip' },
+      { file: 'v2_bowl/2_shell_top.stl', name: '2_shell_top.stl', desc: 'Upper outer hemisphere' },
+      { file: 'v2_bowl/3_body.stl', name: '3_body.stl', desc: 'One-piece v2 bowl body + eye/mouth guides' },
+      { file: 'v2_bowl/4_deck.stl', name: '4_deck.stl', desc: 'Electronics & ESP32-C3 deck' },
+      { file: 'v2_bowl/5_wheel_print_x2.stl', name: '5_wheel_print_x2.stl', desc: 'Drive wheel (print 2x)' },
+      { file: 'v2_bowl/6_roller_print_x2.stl', name: '6_roller_print_x2.stl', desc: 'Support roller (print 2x)' },
+      { file: 'v2_bowl/7_tire_TPU_optional_x2.stl', name: '7_tire_TPU_optional_x2.stl', desc: 'Optional TPU tire (print 2x)' },
+      { file: 'v2_bowl/8_smile_mask.stl', name: '8_smile_mask.stl', desc: 'Mouth smile aperture mask' }
+    ];
+    const PARTS_V1 = [
+      { file: '1_shell_bottom_with_lip.stl', name: '1_shell_bottom_with_lip.stl', desc: 'Lower outer hemisphere with snap lip' },
+      { file: '2_shell_top.stl', name: '2_shell_top.stl', desc: 'Upper outer hemisphere' },
+      { file: '3_chassis.stl', name: '3_chassis.stl', desc: 'Motor + 18650 cradle chassis' },
+      { file: '4_deck.stl', name: '4_deck.stl', desc: 'Electronics deck' },
+      { file: '5_wheel_print_x2.stl', name: '5_wheel_print_x2.stl', desc: 'Drive wheel (print 2x)' },
+      { file: '6_head_eyes_front_roller.stl', name: '6_head_eyes_front_roller.stl', desc: 'Eye horns + front roller fork' },
+      { file: '7_back_roller_fork.stl', name: '7_back_roller_fork.stl', desc: 'Rear support roller fork' },
+      { file: '8_roller_print_x2.stl', name: '8_roller_print_x2.stl', desc: 'Support roller (print 2x)' },
+      { file: '9_tire_TPU_optional_x2.stl', name: '9_tire_TPU_optional_x2.stl', desc: 'Optional TPU tire (print 2x)' }
+    ];
+
+    let currentGroup = 'v2';
+    let currentStl = 'v2_bowl/4_deck.stl';
+    const canvas = $('stlCanvas');
+    const ctx = canvas.getContext('2d');
+    let mesh = null;
+    let rotX = -0.55, rotY = 0.65, zoom = 1.0, autoSpin = true;
+    let dragging = false, lastPx = 0, lastPy = 0;
+
+    function parseBinarySTL(buf) {
+      const dv = new DataView(buf);
+      const count = dv.getUint32(80, true);
+      const verts = new Float32Array(count * 9);
+      let minX = Infinity, minY = Infinity, minZ = Infinity;
+      let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+      let off = 84;
+      for (let i = 0; i < count; i++) {
+        off += 12; // skip stored normal, compute face normal cleanly
+        for (let k = 0; k < 3; k++) {
+          const x = dv.getFloat32(off, true);
+          const y = dv.getFloat32(off + 4, true);
+          const z = dv.getFloat32(off + 8, true);
+          off += 12;
+          const base = i * 9 + k * 3;
+          verts[base] = x; verts[base + 1] = y; verts[base + 2] = z;
+          if (x < minX) minX = x; if (x > maxX) maxX = x;
+          if (y < minY) minY = y; if (y > maxY) maxY = y;
+          if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
+        }
+        off += 2;
+      }
+      const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2, cz = (minZ + maxZ) / 2;
+      const span = Math.max(maxX - minX, maxY - minY, maxZ - minZ) || 1;
+      const scale = 2.0 / span;
+      for (let i = 0; i < verts.length; i += 3) {
+        verts[i] = (verts[i] - cx) * scale;
+        verts[i + 1] = (verts[i + 1] - cy) * scale;
+        verts[i + 2] = (verts[i + 2] - cz) * scale;
+      }
+      // Subsample step only if giant mesh (>18k tris) keeps 60fps smooth on mobile
+      const step = count > 24000 ? 2 : 1;
+      const kept = Math.ceil(count / step);
+      const pv = new Float32Array(kept * 9);
+      const pn = new Float32Array(kept * 3);
+      let j = 0;
+      for (let i = 0; i < count; i += step) {
+        const b = i * 9, ob = j * 9;
+        for (let k = 0; k < 9; k++) pv[ob + k] = verts[b + k];
+        const ax = pv[ob + 3] - pv[ob], ay = pv[ob + 4] - pv[ob + 1], az = pv[ob + 5] - pv[ob + 2];
+        const bx = pv[ob + 6] - pv[ob], by = pv[ob + 7] - pv[ob + 1], bz = pv[ob + 8] - pv[ob + 2];
+        let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+        const nl = Math.hypot(nx, ny, nz) || 1;
+        pn[j * 3] = nx / nl; pn[j * 3 + 1] = ny / nl; pn[j * 3 + 2] = nz / nl;
+        j++;
+      }
+      return {
+        totalTris: count,
+        count: j,
+        verts: pv,
+        norms: pn,
+        proj: new Float32Array(j * 6),
+        depth: new Float32Array(j),
+        shade: new Float32Array(j),
+        order: new Int32Array(j)
+      };
+    }
+
+    function renderSTL() {
+      const w = canvas.width, h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+      if (!mesh) return;
+
+      const cy = Math.cos(rotY), sy = Math.sin(rotY);
+      const cx = Math.cos(rotX), sx = Math.sin(rotX);
+      const s = Math.min(w, h) * 0.34 * zoom;
+      const ox = w / 2, oy = h / 2;
+
+      const { count, verts, norms, proj, depth, shade, order } = mesh;
+      let visible = 0;
+      const lx = 0.42, ly = -0.55, lz = 0.72;
+
+      for (let i = 0; i < count; i++) {
+        const nb = i * 3;
+        const nx0 = norms[nb], ny0 = norms[nb + 1], nz0 = norms[nb + 2];
+        const nx1 = nx0 * cy + nz0 * sy;
+        const nz1 = -nx0 * sy + nz0 * cy;
+        const ny2 = ny0 * cx - nz1 * sx;
+        const nz2 = ny0 * sx + nz1 * cx;
+
+        const vb = i * 9;
+        let zSum = 0;
+        const pb = visible * 6;
+        for (let k = 0; k < 3; k++) {
+          const x0 = verts[vb + k * 3], y0 = verts[vb + k * 3 + 1], z0 = verts[vb + k * 3 + 2];
+          const x1 = x0 * cy + z0 * sy;
+          const z1 = -x0 * sy + z0 * cy;
+          const y2 = y0 * cx - z1 * sx;
+          const z2 = y0 * sx + z1 * cx;
+          const persp = 4.2 / (4.2 - z2);
+          proj[pb + k * 2] = ox + x1 * s * persp;
+          proj[pb + k * 2 + 1] = oy - y2 * s * persp;
+          zSum += z2;
+        }
+        if (nz2 < -0.15) continue;
+        const diff = Math.max(0.18, Math.min(1, 0.32 + 0.68 * Math.abs(nx1 * lx + ny2 * ly + nz2 * lz)));
+        depth[visible] = zSum;
+        shade[visible] = diff;
+        order[visible] = visible;
+        visible++;
+      }
+
+      const sub = order.subarray(0, visible);
+      sub.sort((a, b) => depth[a] - depth[b]);
+
+      for (let t = 0; t < visible; t++) {
+        const idx = sub[t];
+        const pb = idx * 6;
+        const sh = shade[idx];
+        const r = Math.round(237 * sh + 16);
+        const g = Math.round(78 * sh + 16);
+        const b = Math.round(48 * sh + 16);
+        ctx.fillStyle = `rgb(${r},${g},${b})`;
+        ctx.beginPath();
+        ctx.moveTo(proj[pb], proj[pb + 1]);
+        ctx.lineTo(proj[pb + 2], proj[pb + 3]);
+        ctx.lineTo(proj[pb + 4], proj[pb + 5]);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+
+    async function loadSTL(file, label) {
+      currentStl = file;
+      $('stlName').textContent = label || file;
+      $('stlStats').textContent = 'Loading...';
+      renderPartsList();
+      try {
+        const res = await fetch(file);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const buf = await res.arrayBuffer();
+        mesh = parseBinarySTL(buf);
+        $('stlStats').textContent = `${mesh.totalTris.toLocaleString()} triangles`;
+        renderSTL();
+      } catch (err) {
+        $('stlStats').textContent = 'Preview failed (' + err.message + ')';
+      }
+    }
+
+    canvas.addEventListener('pointerdown', e => {
+      dragging = true;
+      autoSpin = false;
+      $('stlSpin').textContent = 'Auto-spin: Off';
+      lastPx = e.clientX; lastPy = e.clientY;
+      try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+    });
+    canvas.addEventListener('pointermove', e => {
+      if (!dragging) return;
+      rotY += (e.clientX - lastPx) * 0.01;
+      rotX += (e.clientY - lastPy) * 0.01;
+      lastPx = e.clientX; lastPy = e.clientY;
+      renderSTL();
+    });
+    const endDrag = () => { dragging = false; };
+    canvas.addEventListener('pointerup', endDrag);
+    canvas.addEventListener('pointercancel', endDrag);
+    canvas.addEventListener('wheel', e => {
+      e.preventDefault();
+      zoom = Math.max(0.45, Math.min(2.6, zoom * (e.deltaY > 0 ? 0.92 : 1.08)));
+      renderSTL();
+    }, { passive: false });
+
+    $('stlReset').onclick = () => { rotX = -0.55; rotY = 0.65; zoom = 1.0; renderSTL(); };
+    $('stlSpin').onclick = () => {
+      autoSpin = !autoSpin;
+      $('stlSpin').textContent = 'Auto-spin: ' + (autoSpin ? 'On' : 'Off');
+    };
+    setInterval(() => {
+      if (autoSpin && mesh && !dragging) {
+        rotY += 0.014;
+        renderSTL();
+      }
+    }, 33);
+
+    function renderPartsList() {
+      const list = $('partsList');
+      list.innerHTML = '';
+      const arr = currentGroup === 'v2' ? PARTS_V2 : PARTS_V1;
+      arr.forEach(p => {
+        const row = document.createElement('div');
+        row.className = 'part-row' + (currentStl === p.file ? ' active' : '');
+        row.innerHTML = `
+          <div class="part-meta">
+            <strong>${p.name}</strong>
+            <span>${p.desc}</span>
+          </div>
+          <div class="part-actions">
+            <button type="button" class="mini-btn view">3D View</button>
+            <a class="mini-btn" href="${p.file}" download>STL</a>
+          </div>
+        `;
+        row.querySelector('.view').onclick = () => loadSTL(p.file, p.name);
+        list.appendChild(row);
+      });
+    }
+
+    $('tabV2').onclick = () => {
+      currentGroup = 'v2';
+      $('tabV2').style.background = 'var(--ink)'; $('tabV2').style.color = 'var(--bg)';
+      $('tabV1').style.background = 'transparent'; $('tabV1').style.color = 'var(--ink)';
+      renderPartsList();
+    };
+    $('tabV1').onclick = () => {
+      currentGroup = 'v1';
+      $('tabV1').style.background = 'var(--ink)'; $('tabV1').style.color = 'var(--bg)';
+      $('tabV2').style.background = 'transparent'; $('tabV2').style.color = 'var(--ink)';
+      renderPartsList();
+    };
+
+    renderPartsList();
+    loadSTL('v2_bowl/4_deck.stl', '4_deck.stl');
+  </script>
+</body>
+</html>
