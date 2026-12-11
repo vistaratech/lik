@@ -1,13 +1,21 @@
 // LIK robot ball firmware - ESP32-C3 Super Mini + DRV8833 + 2x N20 + 3x WS2812 (2 eyes + mouth) (+ optional MPU6050)
 // Phone: join Wi-Fi "LIK" (password below), the control page opens (or browse to 192.168.4.1).
 // Board: "Nologo ESP32C3 Super Mini" (or "ESP32C3 Dev Module" with USB CDC On Boot = Enabled).
+// Tools > Partition Scheme: "Huge APP (3MB No OTA/1MB SPIFFS)"  (Wi-Fi + Bluetooth do not fit the default 1.2 MB).
+// Phone over Bluetooth: open the LIK web app (app/index.html on https) in Chrome (Android) or Bluefy (iPhone).
 
 #include <WiFi.h>
 #include <WebServer.h>
 #include <DNSServer.h>
 #include <Preferences.h>
 #include <Wire.h>
+#include <NimBLEDevice.h>  // library "NimBLE-Arduino" (Library Manager)
 #include "page.h"
+
+// Bluetooth LE service used by the web app (app/index.html). Keep in sync with BLE_* in page.h.
+#define BLE_SVC "4c494b01-0000-4a6f-7973-7469636b0001"
+#define BLE_CMD "4c494b01-0000-4a6f-7973-7469636b0002"
+#define BLE_STATUS "4c494b01-0000-4a6f-7973-7469636b0003"
 
 #define N_LEDS 3                           // left eye, right eye, mouth (must be above Arduino's auto prototypes)
 
@@ -56,6 +64,7 @@ float vbat = 0;
 bool lowBat = false;
 uint32_t lowSince = 0;
 
+volatile bool bleConnected = false;
 char testMotor = 0;                        // 'L' / 'R' during a motor test
 uint32_t testUntil = 0;
 bool clientSeen = false;
@@ -288,77 +297,141 @@ void loadPrefs() {
   mouthStyle = prefs.getInt("ms", mouthStyle);
 }
 
-void handleJoy() {
-  cmdX = clampf(server.arg("x").toFloat(), -1, 1);
-  cmdY = clampf(server.arg("y").toFloat(), -1, 1);
-  cmdRaw = server.hasArg("raw");
+// ------------------------------------------------------------------ commands (shared by Wi-Fi and Bluetooth)
+void applyJoy(float x, float y, bool raw) {
+  cmdX = clampf(x, -1, 1);
+  cmdY = clampf(y, -1, 1);
+  cmdRaw = raw;
   lastCmdMs = millis();
   clientSeen = true;
+}
+
+static void hexColor(const String &v, uint8_t &r, uint8_t &g, uint8_t &b) {  // rrggbb
+  long c = strtol(v.c_str(), nullptr, 16);
+  r = (c >> 16) & 0xFF;
+  g = (c >> 8) & 0xFF;
+  b = c & 0xFF;
+}
+
+// One setting; returns true if it should be saved.
+bool applySet(const String &k, const String &v) {
+  clientSeen = true;
+  if (k == "mode") mode = v.toInt() == 1 && imuOk ? 1 : 0;
+  else if (k == "max") maxSpeed = clampf(v.toFloat(), 0.2f, 1.0f);
+  else if (k == "eye") hexColor(v, eyeR, eyeG, eyeB);
+  else if (k == "mouth") hexColor(v, mouthR, mouthG, mouthB);
+  else if (k == "ms") mouthStyle = constrain(v.toInt(), 0, 2);
+  else if (k == "br") eyeBright = clampf(v.toInt(), 0, 255);
+  else if (k == "invL") invL = v == "1";
+  else if (k == "invR") invR = v == "1";
+  else if (k == "aim") {
+    headingRef = heading;  // "joystick up" = where the eyes point now
+    return false;
+  } else if (k == "test") {
+    testMotor = v == "L" ? 'L' : 'R';
+    testUntil = millis() + 800;
+    return false;
+  } else return false;
+  return true;
+}
+
+int statusJson(char *buf, size_t n) {
+  return snprintf(buf, n,
+                  "{\"imu\":%d,\"mode\":%d,\"max\":%.2f,\"head\":%.0f,\"vbat\":%.2f,\"low\":%d,"
+                  "\"invL\":%d,\"invR\":%d,\"eye\":\"%02x%02x%02x\",\"br\":%d,\"l\":%.2f,\"r\":%.2f,"
+                  "\"mouth\":\"%02x%02x%02x\",\"ms\":%d,\"ble\":%d}",
+                  imuOk, mode, maxSpeed, wrap180(heading - headingRef), vbat, lowBat, invL, invR, eyeR, eyeG, eyeB,
+                  eyeBright, outL, outR, mouthR, mouthG, mouthB, mouthStyle, bleConnected);
+}
+
+// ------------------------------------------------------------------ Wi-Fi handlers
+void handleJoy() {
+  applyJoy(server.arg("x").toFloat(), server.arg("y").toFloat(), server.hasArg("raw"));
   server.send(204);
 }
 
 void handleSet() {
   bool save = false;
-  if (server.hasArg("mode")) {
-    mode = server.arg("mode").toInt() == 1 && imuOk ? 1 : 0;
-    save = true;
-  }
-  if (server.hasArg("max")) {
-    maxSpeed = clampf(server.arg("max").toFloat(), 0.2f, 1.0f);
-    save = true;
-  }
-  if (server.hasArg("eye")) {  // rrggbb
-    long c = strtol(server.arg("eye").c_str(), nullptr, 16);
-    eyeR = (c >> 16) & 0xFF;
-    eyeG = (c >> 8) & 0xFF;
-    eyeB = c & 0xFF;
-    save = true;
-  }
-  if (server.hasArg("mouth")) {  // rrggbb
-    long c = strtol(server.arg("mouth").c_str(), nullptr, 16);
-    mouthR = (c >> 16) & 0xFF;
-    mouthG = (c >> 8) & 0xFF;
-    mouthB = c & 0xFF;
-    save = true;
-  }
-  if (server.hasArg("ms")) {
-    mouthStyle = constrain(server.arg("ms").toInt(), 0, 2);
-    save = true;
-  }
-  if (server.hasArg("br")) {
-    eyeBright = clampf(server.arg("br").toInt(), 0, 255);
-    save = true;
-  }
-  if (server.hasArg("invL")) {
-    invL = server.arg("invL") == "1";
-    save = true;
-  }
-  if (server.hasArg("invR")) {
-    invR = server.arg("invR") == "1";
-    save = true;
-  }
-  if (server.hasArg("aim")) headingRef = heading;  // "joystick up" = where the eyes point now
-  if (server.hasArg("test")) {
-    testMotor = server.arg("test") == "L" ? 'L' : 'R';
-    testUntil = millis() + 800;
-  }
+  for (int i = 0; i < server.args(); i++) save |= applySet(server.argName(i), server.arg(i));
   if (save) savePrefs();
-  clientSeen = true;
   server.send(204);
 }
 
 void handleStatus() {
-  char buf[320];
-  snprintf(buf, sizeof(buf),
-           "{\"imu\":%d,\"mode\":%d,\"max\":%.2f,\"head\":%.0f,\"vbat\":%.2f,\"low\":%d,"
-           "\"invL\":%d,\"invR\":%d,\"eye\":\"%02x%02x%02x\",\"br\":%d,\"l\":%.2f,\"r\":%.2f,"
-           "\"mouth\":\"%02x%02x%02x\",\"ms\":%d}",
-           imuOk, mode, maxSpeed, wrap180(heading - headingRef), vbat, lowBat, invL, invR, eyeR, eyeG, eyeB,
-           eyeBright, outL, outR, mouthR, mouthG, mouthB, mouthStyle);
+  char buf[340];
+  statusJson(buf, sizeof(buf));
   server.send(200, "application/json", buf);
 }
 
 void handleRoot() { server.send_P(200, "text/html", PAGE_HTML); }
+
+// ------------------------------------------------------------------ Bluetooth LE (works from the https web app)
+// Commands (UTF-8 text):  "j <x> <y> [r]"  joystick   |   "s <key>=<value>"  one setting
+// Status: read the status characteristic -> same JSON as GET /s
+QueueHandle_t bleQueue;
+struct BleCmd {
+  char s[40];
+};
+
+class LikServerCB : public NimBLEServerCallbacks {
+  void onConnect(NimBLEServer *, NimBLEConnInfo &) override { bleConnected = true; }
+  void onDisconnect(NimBLEServer *, NimBLEConnInfo &, int) override {
+    bleConnected = false;
+    cmdX = cmdY = 0;  // stop at once; advertising restarts by itself
+  }
+};
+
+class LikCmdCB : public NimBLECharacteristicCallbacks {
+  void onWrite(NimBLECharacteristic *c, NimBLEConnInfo &) override {
+    BleCmd m = {};
+    NimBLEAttValue v = c->getValue();
+    size_t n = v.length() < sizeof(m.s) - 1 ? v.length() : sizeof(m.s) - 1;
+    memcpy(m.s, v.c_str(), n);
+    xQueueSend(bleQueue, &m, 0);  // handled in loop(), not on the BLE task
+  }
+};
+
+class LikStatusCB : public NimBLECharacteristicCallbacks {
+  void onRead(NimBLECharacteristic *c, NimBLEConnInfo &) override {
+    char buf[340];
+    statusJson(buf, sizeof(buf));
+    c->setValue(buf);
+  }
+};
+
+void bleInit() {
+  bleQueue = xQueueCreate(12, sizeof(BleCmd));
+  NimBLEDevice::init(AP_SSID);
+  NimBLEDevice::setMTU(247);
+  NimBLEServer *srv = NimBLEDevice::createServer();
+  srv->setCallbacks(new LikServerCB());
+  NimBLEService *svc = srv->createService(BLE_SVC);
+  svc->createCharacteristic(BLE_CMD, NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::WRITE_NR)->setCallbacks(new LikCmdCB());
+  svc->createCharacteristic(BLE_STATUS, NIMBLE_PROPERTY::READ)->setCallbacks(new LikStatusCB());
+  srv->start();
+  NimBLEAdvertising *adv = NimBLEDevice::getAdvertising();
+  adv->setName(AP_SSID);
+  adv->addServiceUUID(BLE_SVC);
+  adv->enableScanResponse(true);
+  adv->start();
+}
+
+void bleProcess() {
+  BleCmd m;
+  bool save = false;
+  while (xQueueReceive(bleQueue, &m, 0) == pdTRUE) {
+    if (m.s[0] == 'j') {
+      float x = 0, y = 0;
+      char r = 0;
+      if (sscanf(m.s + 1, "%f %f %c", &x, &y, &r) >= 2) applyJoy(x, y, r == 'r');
+    } else if (m.s[0] == 's') {
+      String kv(m.s + 2);
+      int eq = kv.indexOf('=');
+      if (eq > 0) save |= applySet(kv.substring(0, eq), kv.substring(eq + 1));
+    }
+  }
+  if (save) savePrefs();
+}
 
 // ------------------------------------------------------------------ main
 void setup() {
@@ -384,12 +457,15 @@ void setup() {
   server.onNotFound(handleRoot);
   server.begin();
   Serial.printf("Wi-Fi \"%s\" ready, open http://%s\n", AP_SSID, WiFi.softAPIP().toString().c_str());
+  bleInit();
+  Serial.println("Bluetooth LE ready (web app: Connect)");
 }
 
 void loop() {
   static uint32_t lastCtl = micros(), lastEye = 0, lastBat = 0;
   dns.processNextRequest();
   server.handleClient();
+  bleProcess();
 
   uint32_t nowUs = micros();
   if (nowUs - lastCtl >= 5000) {  // 200 Hz

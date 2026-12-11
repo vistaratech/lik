@@ -119,6 +119,12 @@ footer{text-align:center;color:var(--mute);padding:6px 0 0}
  </svg>
 </section>
 
+<div class="card c-blue" id="btcard" style="display:none">
+ <div class="head"><span class="mono"><span class="num" style="color:#fef5e1">00</span> &middot; Bluetooth</span><span class="disp" style="font-size:24px">Pair LIK</span></div>
+ <p id="btmsg" style="font-size:13px;opacity:.85">Switch LIK on, then tap Connect. No Wi-Fi switching needed.</p>
+ <button class="btn" id="btgo" style="width:100%;margin-top:12px">Connect</button>
+</div>
+
 <div class="seg" role="tablist"><button id="mTank" class="on">Tank</button><button id="mComp" disabled>Compass &middot; gyro</button></div>
 
 <div class="stage">
@@ -174,8 +180,30 @@ footer{text-align:center;color:var(--mute);padding:6px 0 0}
 const $=id=>document.getElementById(id);
 let jx=0,jy=0,active=false,zeros=0,busy=false,raw=false,mode=0,eye='33d1ff';
 const buzz=()=>navigator.vibrate&&navigator.vibrate(8);
+// ---- transport: Wi-Fi when this page comes from the ball (http), Bluetooth when it is the https web app
+const BLE_SVC='4c494b01-0000-4a6f-7973-7469636b0001',BLE_CMD='4c494b01-0000-4a6f-7973-7469636b0002',
+ BLE_ST='4c494b01-0000-4a6f-7973-7469636b0003';
+const BLE=location.protocol=='https:'||/[?&]ble\b/.test(location.search);
+let chCmd=null,chSt=null,chain=Promise.resolve();
+const enc=new TextEncoder(),dec=new TextDecoder();
+function gatt(fn){const p=chain.then(fn);chain=p.catch(()=>{});return p;}   // one GATT operation at a time
 function get(u){return fetch(u,{cache:'no-store'}).catch(()=>{});}
-function set(q){get('/set?'+q);}
+function sendJoy(x,y,r){return BLE?(chCmd?gatt(()=>chCmd.writeValueWithoutResponse(enc.encode('j '+x+' '+y+(r?' r':'')))).catch(()=>{}):Promise.resolve())
+ :get('/j?x='+x+'&y='+y+(r?'&raw=1':''));}
+function set(q){if(!BLE)return get('/set?'+q);if(chCmd)gatt(()=>chCmd.writeValueWithResponse(enc.encode('s '+q))).catch(()=>{});}
+function readStatus(){return BLE?(chSt?gatt(()=>chSt.readValue()).then(v=>JSON.parse(dec.decode(v))):Promise.reject())
+ :fetch('/s',{cache:'no-store'}).then(r=>r.json());}
+async function bleConnect(){
+ if(!navigator.bluetooth){$('btmsg').textContent='This browser has no Bluetooth. Use Chrome on Android, Bluefy on iPhone, or join Wi-Fi "LIK" and open 192.168.4.1.';return;}
+ try{$('btmsg').textContent='Pick "LIK" in the list...';
+  const dev=await navigator.bluetooth.requestDevice({filters:[{services:[BLE_SVC]}]});
+  dev.addEventListener('gattserverdisconnected',()=>{chCmd=chSt=null;$('btcard').style.display='';$('btmsg').textContent='Disconnected. Tap to reconnect.';});
+  $('btmsg').textContent='Connecting...';
+  const svc=await(await dev.gatt.connect()).getPrimaryService(BLE_SVC);
+  chCmd=await svc.getCharacteristic(BLE_CMD);chSt=await svc.getCharacteristic(BLE_ST);
+  first=true;$('btcard').style.display='none';buzz();
+ }catch(e){$('btmsg').textContent=e.name=='NotFoundError'?'No LIK picked. Is it switched on?':'Bluetooth: '+e.message;}}
+if(BLE){$('btcard').style.display='';$('btgo').onclick=bleConnect;}
 
 // ---- joystick
 const joy=$('joy'),knob=$('knob');
@@ -194,7 +222,7 @@ setInterval(()=>{ if(busy) return;
  if(!active&&!raw&&zeros<=0) return;
  if(!active&&!raw) zeros--;
  busy=true;
- get('/j?x='+jx.toFixed(2)+'&y='+jy.toFixed(2)+(raw?'&raw=1':'')).finally(()=>busy=false);},50);
+ sendJoy(jx.toFixed(2),jy.toFixed(2),raw).finally(()=>busy=false);},50);
 
 // ---- aim (hold to turn in place)
 function hold(id,x){const b=$(id);
@@ -237,10 +265,11 @@ $('invR').onchange=e=>set('invR='+(e.target.checked?1:0));
 // ---- status
 let first=true;
 const sgn=v=>(v>=0?'+':'')+Number(v).toFixed(2);
-setInterval(()=>{fetch('/s',{cache:'no-store'}).then(r=>r.json()).then(s=>{
+const LINK=BLE?'Bluetooth':'Wi-Fi';
+setInterval(()=>{readStatus().then(s=>{
  $('st').classList.add('live');
  $('sttxt').textContent=s.low?'Low battery':(s.vbat>1?s.vbat.toFixed(2)+'V':'Live')+(s.imu?' · Gyro':'');
- $('bar').textContent=s.low?'Battery low - charge me':'Connected · have fun';
+ $('bar').textContent=s.low?'Battery low - charge me':'Connected over '+LINK+' · have fun';
  $('mComp').disabled=!s.imu;
  $('needle').style.transform='rotate('+(-s.head)+'deg)';$('hdg').textContent=Math.round(s.head)+'°';
  $('rdL').textContent='L '+sgn(s.l);$('rdR').textContent='R '+sgn(s.r);
@@ -249,6 +278,6 @@ setInterval(()=>{fetch('/s',{cache:'no-store'}).then(r=>r.json()).then(s=>{
   if(s.mouth!==undefined)showMouth(s.mouth,s.ms);}
  if(s.low){$('eL').setAttribute('fill','#ED4027');$('eR').setAttribute('fill','#ED4027');}
 }).catch(()=>{$('st').classList.remove('live');$('sttxt').textContent='Offline';
- $('bar').textContent='Connect phone to Wi-Fi "LIK"';});},1000);
+ $('bar').textContent=BLE?'Tap Connect to pair with LIK':'Connect phone to Wi-Fi "LIK"';});},1000);
 showEye(eye);showMouth(mcol,mstyle);place();
 </script></body></html>)rawliteral";
