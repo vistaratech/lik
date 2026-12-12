@@ -100,6 +100,18 @@ footer{text-align:center;color:var(--mute);padding:6px 0 0}
 .seg.mini{background:#0000002a;margin:0;padding:3px}
 .seg.mini button{color:var(--bg);padding:7px 12px;font-size:13px}
 .seg.mini button.on{background:var(--bg);color:var(--ink)}
+.bt-ico{width:52px;height:52px;border-radius:50%;flex:none;display:grid;place-items:center;background:#fef5e11f;box-shadow:inset 0 0 0 1.5px var(--bg);position:relative}
+.bt-ico svg{width:24px;height:24px}
+#btcard.busy .bt-ico:after{content:"";position:absolute;inset:-5px;border-radius:50%;box-shadow:0 0 0 2px var(--bg);animation:ping 1.2s infinite}
+@keyframes ping{0%{transform:scale(.85);opacity:1}100%{transform:scale(1.3);opacity:0}}
+#btcard.ok .bt-ico{background:var(--bg);color:var(--blue)}
+#btcard.ok .bt-ico:before{content:"";position:absolute;right:1px;top:1px;width:12px;height:12px;border-radius:50%;background:#1f9d55;box-shadow:0 0 0 2.5px var(--blue)}
+.stage{position:relative}
+.stage.locked #joy{opacity:.35;filter:grayscale(1)}
+.lock{display:none;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:999px;pointer-events:none;white-space:nowrap}
+.stage.locked .lock{display:block}
+@keyframes nudge{0%,100%{transform:none}25%{transform:translateX(-7px)}75%{transform:translateX(7px)}}
+.nudge{animation:nudge .28s 2}
 </style></head><body>
 <div class="bar mono" id="bar">Connect phone to Wi-Fi "LIK"</div>
 <header><div class="logo disp">LIK<i></i></div>
@@ -120,14 +132,17 @@ footer{text-align:center;color:var(--mute);padding:6px 0 0}
 </section>
 
 <div class="card c-blue" id="btcard" style="display:none">
- <div class="head"><span class="mono"><span class="num" style="color:#fef5e1">00</span> &middot; Bluetooth</span><span class="disp" style="font-size:24px">Pair LIK</span></div>
- <p id="btmsg" style="font-size:13px;opacity:.85">Switch LIK on, then tap Connect. No Wi-Fi switching needed.</p>
- <button class="btn" id="btgo" style="width:100%;margin-top:12px">Connect</button>
+ <div class="head"><span class="mono"><span class="num" style="color:#fef5e1">00</span> &middot; Bluetooth</span><span class="mono" id="btstate">Not paired</span></div>
+ <div class="row" style="gap:14px"><div class="bt-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7l10 10-5 5V2l5 5L7 17"/></svg></div>
+  <div style="min-width:0;flex:1"><div class="disp" id="bttitle" style="font-size:26px">Pair LIK</div>
+  <p id="btmsg" style="font-size:13px;opacity:.85;margin-top:4px">Switch LIK on, keep it close, tap Connect.</p></div></div>
+ <button class="btn" id="btgo" style="width:100%;margin-top:14px">Connect</button>
 </div>
 
 <div class="seg" role="tablist"><button id="mTank" class="on">Tank</button><button id="mComp" disabled>Compass &middot; gyro</button></div>
 
-<div class="stage">
+<div class="stage" id="stage">
+ <div class="lock mono">Connect LIK first</div>
  <div class="head"><span class="mono"><span class="num">01</span> &middot; Drive</span><span class="mono" id="modeTag">Tank mode</span></div>
  <div id="joy"><div class="ax v"></div><div class="ax h"></div>
   <span class="lab" id="lU" style="top:5%;left:50%;transform:translateX(-50%)">FWD</span>
@@ -174,17 +189,19 @@ footer{text-align:center;color:var(--mute);padding:6px 0 0}
   <li><span class="num">03</span><div><b>Close the ball</b><p>Switch on, keep it still for 1 second (gyro calibrates), snap the halves shut.</p></div></li>
  </ol>
 </details>
-<footer class="mono">LIK &middot; 192.168.4.1</footer>
+<footer class="mono" id="foot">LIK &middot; 192.168.4.1</footer>
 </main>
 <script>
 const $=id=>document.getElementById(id);
 let jx=0,jy=0,active=false,zeros=0,busy=false,raw=false,mode=0,eye='33d1ff';
 const buzz=()=>navigator.vibrate&&navigator.vibrate(8);
-// ---- transport: Wi-Fi when this page comes from the ball (http), Bluetooth when it is the https web app
+// ---- transport: Wi-Fi when this page comes from the ball (plain http), Bluetooth when it is the web app
+// (https, localhost or a saved file). ?ble / ?wifi force one.
 const BLE_SVC='4c494b01-0000-4a6f-7973-7469636b0001',BLE_CMD='4c494b01-0000-4a6f-7973-7469636b0002',
  BLE_ST='4c494b01-0000-4a6f-7973-7469636b0003';
-const BLE=location.protocol=='https:'||/[?&]ble\b/.test(location.search);
-let chCmd=null,chSt=null,chain=Promise.resolve();
+const Q=location.search;
+const BLE=/[?&]wifi\b/.test(Q)?false:(window.isSecureContext||/[?&]ble\b/.test(Q));
+let chCmd=null,chSt=null,chain=Promise.resolve(),dev=null,userOff=false,linking=false;
 const enc=new TextEncoder(),dec=new TextDecoder();
 function gatt(fn){const p=chain.then(fn);chain=p.catch(()=>{});return p;}   // one GATT operation at a time
 function get(u){return fetch(u,{cache:'no-store'}).catch(()=>{});}
@@ -193,17 +210,63 @@ function sendJoy(x,y,r){return BLE?(chCmd?gatt(()=>chCmd.writeValueWithoutRespon
 function set(q){if(!BLE)return get('/set?'+q);if(chCmd)gatt(()=>chCmd.writeValueWithResponse(enc.encode('s '+q))).catch(()=>{});}
 function readStatus(){return BLE?(chSt?gatt(()=>chSt.readValue()).then(v=>JSON.parse(dec.decode(v))):Promise.reject())
  :fetch('/s',{cache:'no-store'}).then(r=>r.json());}
+
+const BT={idle:['Pair LIK','Not paired','Switch LIK on, keep it close, tap Connect.','Connect'],
+ pick:['Pick LIK','Searching','Choose "LIK" in the list that pops up.',''],
+ busy:['Pairing','Connecting','Talking to LIK...',''],
+ ok:['Paired','Connected','Drive away. Stay within about 10 m.','Disconnect'],
+ lost:['Lost LIK','Reconnecting','Signal dropped. Trying again...',''],
+ err:['Pair LIK','Not paired','','Try again'],
+ none:['No Bluetooth','Unavailable','','']};
+function btUI(st,msg){const t=BT[st],c=$('btcard'),b=$('btgo');
+ c.classList.toggle('busy',st=='pick'||st=='busy'||st=='lost');c.classList.toggle('ok',st=='ok');
+ $('bttitle').textContent=t[0];$('btstate').textContent=t[1];$('btmsg').textContent=msg||t[2];
+ b.style.display=t[3]?'':'none';b.textContent=t[3];b.classList.toggle('ghost',st=='ok');}
+function lockUI(){if(BLE)$('stage').classList.toggle('locked',!chCmd);}
+function nudge(){const c=$('btcard');c.classList.remove('nudge');void c.offsetWidth;c.classList.add('nudge');
+ c.scrollIntoView({behavior:'smooth',block:'center'});navigator.vibrate&&navigator.vibrate([20,40,20]);}
+function btErr(e){switch(e&&e.name){
+ case 'NotFoundError':return 'No LIK picked. Switch it on, keep it close, try again.';
+ case 'SecurityError':return 'Bluetooth is blocked for this page. Allow it in the browser site settings.';
+ case 'NotAllowedError':return 'Turn on Bluetooth (and Location on Android), then try again.';
+ case 'TimeoutError':case 'NetworkError':return 'LIK did not answer. Move closer, check it is on, try again.';
+ default:return 'Bluetooth: '+((e&&e.message)||'failed');}}
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+function within(p,ms){return Promise.race([p,wait(ms).then(()=>{const e=new Error('timeout');e.name='TimeoutError';throw e;})]);}
+async function attach(){
+ const srv=await within(dev.gatt.connect(),10000);
+ const svc=await srv.getPrimaryService(BLE_SVC);
+ const c=await svc.getCharacteristic(BLE_CMD),s=await svc.getCharacteristic(BLE_ST);
+ chain=Promise.resolve();chCmd=c;chSt=s;first=true;btUI('ok');lockUI();buzz();}
+function onLost(e){if(e.target!==dev)return;chCmd=chSt=null;lockUI();
+ if(userOff){userOff=false;btUI('idle','Disconnected. Tap Connect to drive again.');return;}
+ reconnect();}
+async function reconnect(){btUI('lost');
+ for(const d of [300,1000,2000,3000,5000]){await wait(d);if(chCmd||!dev||userOff)return;try{await attach();return;}catch(_){}}
+ if(!chCmd)btUI('err','Lost LIK. Is it switched on and nearby?');}
+function useDev(d){if(dev===d)return;dev=d;d.addEventListener('gattserverdisconnected',onLost);}
 async function bleConnect(){
- if(!navigator.bluetooth){$('btmsg').textContent='This browser has no Bluetooth. Use Chrome on Android, Bluefy on iPhone, or join Wi-Fi "LIK" and open 192.168.4.1.';return;}
- try{$('btmsg').textContent='Pick "LIK" in the list...';
-  const dev=await navigator.bluetooth.requestDevice({filters:[{services:[BLE_SVC]}]});
-  dev.addEventListener('gattserverdisconnected',()=>{chCmd=chSt=null;$('btcard').style.display='';$('btmsg').textContent='Disconnected. Tap to reconnect.';});
-  $('btmsg').textContent='Connecting...';
-  const svc=await(await dev.gatt.connect()).getPrimaryService(BLE_SVC);
-  chCmd=await svc.getCharacteristic(BLE_CMD);chSt=await svc.getCharacteristic(BLE_ST);
-  first=true;$('btcard').style.display='none';buzz();
- }catch(e){$('btmsg').textContent=e.name=='NotFoundError'?'No LIK picked. Is it switched on?':'Bluetooth: '+e.message;}}
-if(BLE){$('btcard').style.display='';$('btgo').onclick=bleConnect;}
+ if(chCmd){userOff=true;buzz();try{dev.gatt.disconnect();}catch(_){}return;}
+ if(linking)return;linking=true;
+ try{
+  if(!dev){btUI('pick');
+   useDev(await navigator.bluetooth.requestDevice({filters:[{services:[BLE_SVC]},{name:'LIK'}],optionalServices:[BLE_SVC]}));}
+  btUI('busy');await attach();
+ }catch(e){chCmd=chSt=null;lockUI();
+  if(dev){try{dev.gatt.disconnect();}catch(_){}}
+  dev=null;   // next tap opens the list again
+  btUI('err',btErr(e));}
+ finally{linking=false;}}
+if(BLE){$('btcard').style.display='';$('btgo').onclick=bleConnect;$('foot').textContent='LIK \u00b7 Bluetooth LE';$('bar').textContent='Tap Connect to pair with LIK';
+ const bt=navigator.bluetooth;
+ if(!bt)btUI('none',/iPhone|iPad|iPod/.test(navigator.userAgent)
+  ?'iPhone Safari cannot use Bluetooth from a web page. Open this page in the Bluefy app, or join Wi-Fi "LIK" and open 192.168.4.1.'
+  :'This browser has no Web Bluetooth. Use Chrome on Android or a laptop, or join Wi-Fi "LIK" and open 192.168.4.1.');
+ else{btUI('idle');
+  if(bt.getAvailability)bt.getAvailability().then(a=>{if(!a&&!chCmd)btUI('err','Bluetooth is off on this device. Turn it on, then tap Try again.');}).catch(()=>{});
+  if(bt.getDevices)bt.getDevices().then(ds=>{const d=ds.find(x=>x.name=='LIK');
+   if(d&&!dev&&!chCmd){useDev(d);btUI('idle','Your LIK is remembered. Tap to reconnect.');$('btgo').textContent='Reconnect';}}).catch(()=>{});}
+ lockUI();}
 
 // ---- joystick
 const joy=$('joy'),knob=$('knob');
@@ -214,7 +277,7 @@ function fromEvent(e){const b=joy.getBoundingClientRect(),r=b.width/2,k=knob.cli
  let x=(e.clientX-b.left-r)/(r-k-6),y=-(e.clientY-b.top-r)/(r-k-6);const m=Math.hypot(x,y);
  if(m>1){x/=m;y/=m;} jx=x;jy=y;raw=false;place();}
 const grab=(el,e)=>{try{el.setPointerCapture(e.pointerId);}catch(_){}};
-joy.addEventListener('pointerdown',e=>{active=true;joy.classList.add('act');grab(joy,e);buzz();fromEvent(e);});
+joy.addEventListener('pointerdown',e=>{if(BLE&&!chCmd){nudge();return;}active=true;joy.classList.add('act');grab(joy,e);buzz();fromEvent(e);});
 joy.addEventListener('pointermove',e=>{if(active)fromEvent(e);});
 function release(){active=false;joy.classList.remove('act');jx=0;jy=0;zeros=4;place();}
 joy.addEventListener('pointerup',release);joy.addEventListener('pointercancel',release);
