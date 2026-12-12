@@ -225,7 +225,11 @@ function btUI(st,msg){const t=BT[st],c=$('btcard'),b=$('btgo');
 function lockUI(){if(BLE)$('stage').classList.toggle('locked',!chCmd);}
 function nudge(){const c=$('btcard');c.classList.remove('nudge');void c.offsetWidth;c.classList.add('nudge');
  c.scrollIntoView({behavior:'smooth',block:'center'});navigator.vibrate&&navigator.vibrate([20,40,20]);}
-function btErr(e){switch(e&&e.name){
+const BRAVE=!!(navigator.brave&&navigator.brave.isBrave);
+const BLOCKED=BRAVE?'Brave blocks Bluetooth. Open brave://flags, turn on "Web Bluetooth API", relaunch Brave. Or use Chrome.'
+ :'Bluetooth is blocked for this site. Tap the icon left of the address, Site settings, allow Bluetooth, reload.';
+function btErr(e){if(e&&/blocked|permission/i.test(e.message||''))return BLOCKED;
+ switch(e&&e.name){
  case 'NotFoundError':return 'No LIK picked. Switch it on, keep it close, try again.';
  case 'SecurityError':return 'Bluetooth is blocked for this page. Allow it in the browser site settings.';
  case 'NotAllowedError':return 'Turn on Bluetooth (and Location on Android), then try again.';
@@ -268,7 +272,7 @@ if(BLE){$('btcard').style.display='';$('btgo').onclick=bleConnect;$('foot').text
   ?'iPhone Safari cannot use Bluetooth from a web page. Open this page in the Bluefy app, or join Wi-Fi "LIK" and open 192.168.4.1.'
   :'This browser has no Web Bluetooth. Use Chrome on Android or a laptop, or join Wi-Fi "LIK" and open 192.168.4.1.');
  else{btUI('idle');
-  if(bt.getAvailability)bt.getAvailability().then(a=>{if(!a&&!chCmd)btUI('err','Bluetooth is off on this device. Turn it on, then tap Try again.');}).catch(()=>{});
+  if(bt.getAvailability)bt.getAvailability().then(a=>{if(!a&&!chCmd)btUI('err',BRAVE?BLOCKED:'Bluetooth is off on this device. Turn it on, then tap Try again.');}).catch(()=>{});
   if(bt.getDevices)bt.getDevices().then(ds=>{const d=ds.find(x=>x.name=='LIK');
    if(d&&!dev&&!chCmd){useDev(d);btUI('idle','Your LIK is remembered. Tap to reconnect.');$('btgo').textContent='Reconnect';}}).catch(()=>{});}
  lockUI();}
