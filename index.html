@@ -797,7 +797,8 @@
     <header class="nav">
       <a href="#top" class="logo disp">LIK<i></i></a>
       <nav class="nav-links">
-        <a href="#controller" class="pill mono"><b></b>Controller Demo</a>
+        <a href="app/" class="pill mono"><b></b>Open Controller</a>
+        <a href="#controller" class="pill mono">Controller Demo</a>
         <a href="#previews" class="pill mono">Renders &amp; Video</a>
         <a href="#stl-parts" class="pill mono">3D Parts (.STL)</a>
         <a href="#firmware" class="pill mono">ESP32-C3 Setup</a>
@@ -819,7 +820,8 @@
           <div class="spec"><span class="mono">Control Page</span><strong>192.168.4.1 (AP)</strong></div>
         </div>
         <div class="cta-row">
-          <a class="btn" href="#controller">Try Controller Demo</a>
+          <a class="btn" href="app/">Open Controller &middot; Bluetooth</a>
+          <a class="btn ghost" href="#controller">Try Demo</a>
           <a class="btn dark" href="#stl-parts">Inspect &amp; Download STLs</a>
           <a class="btn ghost" href="make_robotic_ball.py" download>CAD Script (.py)</a>
         </div>
@@ -832,9 +834,9 @@
         </div>
         <img src="v2_bowl/preview_v2_face_glow.png" alt="LIK v2 simulated face glow" style="width:100%;border-radius:14px;background:#fff;border:1.5px solid var(--line);">
         <p style="font-size:13px;color:var(--mute);margin-top:10px;">
-          Note: The live robot controller UI lives in <code>firmware/Lik/page.h</code> and is served directly by the
-          ESP32-C3 at <code>http://192.168.4.1</code> when your phone joins Wi-Fi <code>LIK</code>. Below is an
-          interactive browser simulation of that exact interface.
+          Drive LIK from your phone: tap <a href="app/"><b>Open Controller</b></a>, then Connect and pick
+          <code>LIK</code> over Bluetooth (Chrome on Android or a laptop; Bluefy on iPhone). Or join Wi-Fi
+          <code>LIK</code> and open <code>http://192.168.4.1</code>. Below is a browser-only simulation.
         </p>
       </div>
     </section>
@@ -845,7 +847,7 @@
         <div class="mono"><span class="num">01</span> &middot; Live Browser Simulation</div>
         <h2 class="disp">Phone Controller Preview</h2>
       </div>
-      <span class="mono" style="color:var(--mute)">Mirrors firmware/Lik/page.h</span>
+      <a class="btn" href="app/">Open the real controller</a>
     </div>
 
     <div class="demo-shell">
