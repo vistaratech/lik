@@ -1,4 +1,5 @@
-// LIK robot ball firmware - ESP32-C3 Super Mini + DRV8833 + 2x N20 + 3x WS2812 (2 eyes + mouth) (+ optional MPU6050)
+// LIK robot ball firmware - ESP32-C3 Super Mini + DRV8833 + 2x N20 + 3 face LEDs (2 eyes + mouth) (+ optional MPU6050)
+// Face LEDs: plain 2-pin LEDs (PLAIN_LEDS 1, one GPIO + resistor each) or a WS2812 chain (PLAIN_LEDS 0).
 // Phone: join Wi-Fi "LIK" (password below), the control page opens (or browse to 192.168.4.1).
 // Board: "Nologo ESP32C3 Super Mini" (or "ESP32C3 Dev Module" with USB CDC On Boot = Enabled).
 // Tools > Partition Scheme: "Huge APP (3MB No OTA/1MB SPIFFS)"  (Wi-Fi + Bluetooth do not fit the default 1.2 MB).
@@ -18,6 +19,7 @@
 #define BLE_STATUS "4c494b01-0000-4a6f-7973-7469636b0003"
 
 #define N_LEDS 3                           // left eye, right eye, mouth (must be above Arduino's auto prototypes)
+#define PLAIN_LEDS 1                       // 1 = plain 2-pin LEDs (single colour, brightness only), 0 = WS2812 RGB
 
 // ------------------------------------------------------------------ settings
 const char *AP_SSID = "LIK";
@@ -26,6 +28,8 @@ const char *AP_PASS = "roboball123";       // at least 8 characters
 const int PIN_L_A = 3, PIN_L_B = 4;        // robot's LEFT motor (when the eyes face you, it is on your right) -> DRV8833 IN1/IN2
 const int PIN_R_A = 5, PIN_R_B = 6;        // right motor -> DRV8833 IN3/IN4
 const int PIN_EYES = 7;                    // WS2812 DIN; LED 1 = left eye, LED 2 = right eye, LED 3 = mouth
+const int PIN_LED_EYES = 7, PIN_LED_MOUTH = 10;  // plain LEDs: GPIO -> resistor -> LED + (long leg), LED - -> GND.
+                                          // Both eyes share GPIO7 (one resistor each): the C3 has 6 PWM channels, motors use 4.
 const int PIN_SDA = 8, PIN_SCL = 9;        // MPU6050 (optional)
 const int PIN_VBAT = -1;                   // battery sense via 100k/100k divider on GPIO0 -> set to 0; -1 = none
 
@@ -107,7 +111,25 @@ void setMotor(int a, int b, float v, bool inv) {
   }
 }
 
-// ------------------------------------------------------------------ face (3x WS2812 via RMT: eye, eye, mouth)
+// ------------------------------------------------------------------ face LEDs: eye, eye, mouth
+#if PLAIN_LEDS
+void eyesInit() {
+  ledcAttach(PIN_LED_EYES, 5000, 10);
+  ledcAttach(PIN_LED_MOUTH, 5000, 10);
+  ledcWrite(PIN_LED_EYES, 0);
+  ledcWrite(PIN_LED_MOUTH, 0);
+}
+
+static uint32_t ledLevel(const uint8_t c[3]) {  // single colour: brightness = brightest channel, gamma 2
+  uint32_t v = max(c[0], max(c[1], c[2]));
+  return v * v * 1023 / 65025;
+}
+
+void eyesWrite(const uint8_t rgb[N_LEDS][3]) {
+  ledcWrite(PIN_LED_EYES, max(ledLevel(rgb[0]), ledLevel(rgb[1])));
+  ledcWrite(PIN_LED_MOUTH, ledLevel(rgb[2]));
+}
+#else
 rmt_data_t eyeBits[N_LEDS * 24];
 
 void eyesInit() { rmtInit(PIN_EYES, RMT_TX_MODE, RMT_MEM_NUM_BLOCKS_1, 10000000); }
@@ -128,6 +150,7 @@ void eyesWrite(const uint8_t rgb[N_LEDS][3]) {
   }
   rmtWrite(PIN_EYES, eyeBits, N_LEDS * 24, 10);
 }
+#endif
 
 void eyesUpdate(uint32_t now) {
   uint8_t px[N_LEDS][3];
@@ -339,9 +362,9 @@ int statusJson(char *buf, size_t n) {
   return snprintf(buf, n,
                   "{\"imu\":%d,\"mode\":%d,\"max\":%.2f,\"head\":%.0f,\"vbat\":%.2f,\"low\":%d,"
                   "\"invL\":%d,\"invR\":%d,\"eye\":\"%02x%02x%02x\",\"br\":%d,\"l\":%.2f,\"r\":%.2f,"
-                  "\"mouth\":\"%02x%02x%02x\",\"ms\":%d,\"ble\":%d}",
+                  "\"mouth\":\"%02x%02x%02x\",\"ms\":%d,\"ble\":%d,\"rgb\":%d}",
                   imuOk, mode, maxSpeed, wrap180(heading - headingRef), vbat, lowBat, invL, invR, eyeR, eyeG, eyeB,
-                  eyeBright, outL, outR, mouthR, mouthG, mouthB, mouthStyle, bleConnected);
+                  eyeBright, outL, outR, mouthR, mouthG, mouthB, mouthStyle, bleConnected, !PLAIN_LEDS);
 }
 
 // ------------------------------------------------------------------ Wi-Fi handlers

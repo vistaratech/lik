@@ -170,7 +170,8 @@ footer{text-align:center;color:var(--mute);padding:6px 0 0}
 
 <div class="card c-red">
  <div class="head"><span class="mono"><span class="num">04</span> &middot; Face</span><span class="disp" style="font-size:24px">Glow</span></div>
- <div class="sub"><span class="mono">Eyes</span><span class="mono" id="eyeName">Ice</span></div>
+ <div class="sub"><span class="mono">Eyes</span><span class="mono" id="eyeName">Ice</span>
+  <div class="seg mini" id="eo" style="display:none"><button data-v="1" class="on">On</button><button data-v="0">Off</button></div></div>
  <div class="sw" id="sw"></div>
  <div class="sub"><span class="mono">Mouth</span>
   <div class="seg mini" id="ms"><button data-s="0" class="on">Smile</button><button data-s="1">Talk</button><button data-s="2">Off</button></div></div>
@@ -318,7 +319,8 @@ $('spd').onchange=e=>set('max='+(e.target.value/100).toFixed(2));
 const COL=[['33d1ff','Ice'],['ffffff','Snow'],['2ecc71','Mint'],['ffb020','Mango'],['a855f7','Grape'],['ff3355','Angry'],['000000','Sleep']];
 function showEye(c){eye=c;const f=c=='000000'?'#2a2a2a':'#'+c;$('eL').setAttribute('fill',f);$('eR').setAttribute('fill',f);
  const n=COL.find(x=>x[0]==c);$('eyeName').textContent=n?n[1]:'#'+c;
- [...$('sw').children].forEach(b=>b.classList.toggle('on',b.dataset.c==c));}
+ [...$('sw').children].forEach(b=>b.classList.toggle('on',b.dataset.c==c));
+ [...$('eo').children].forEach(b=>b.classList.toggle('on',(b.dataset.v=='1')==(c!='000000')));}
 COL.forEach(([c,n])=>{const b=document.createElement('button');b.dataset.c=c;b.style.background='#'+c;b.setAttribute('aria-label',n);
  b.onclick=()=>{buzz();showEye(c);set('eye='+c);};$('sw').appendChild(b);});
 let mcol='33d1ff',mstyle=0;
@@ -330,6 +332,9 @@ COL.filter(x=>x[0]!='000000').forEach(([c,n])=>{const b=document.createElement('
  b.setAttribute('aria-label','Mouth '+n);b.onclick=()=>{buzz();showMouth(c,mstyle);set('mouth='+c);};$('swm').appendChild(b);});
 [...$('ms').children].forEach(b=>b.onclick=()=>{buzz();showMouth(mcol,+b.dataset.s);set('ms='+b.dataset.s);});
 $('br').onchange=e=>set('br='+e.target.value);
+// plain 2-pin LEDs (status rgb:0): no colours, just eyes on/off + mouth style
+[...$('eo').children].forEach(b=>b.onclick=()=>{buzz();const c=b.dataset.v=='1'?'ffffff':'000000';showEye(c);set('eye='+c);});
+function plainFace(){['sw','swm','eyeName'].forEach(id=>$(id).style.display='none');$('eo').style.display='';}
 $('tL').onclick=()=>{buzz();set('test=L');};$('tR').onclick=()=>{buzz();set('test=R');};
 $('invL').onchange=e=>set('invL='+(e.target.checked?1:0));
 $('invR').onchange=e=>set('invR='+(e.target.checked?1:0));
@@ -347,7 +352,8 @@ setInterval(()=>{readStatus().then(s=>{
  $('rdL').textContent='L '+sgn(s.l);$('rdR').textContent='R '+sgn(s.r);
  if(first){first=false;showMode(s.imu?s.mode:0);$('spd').value=Math.round(s.max*100);$('spdv').textContent=$('spd').value+'%';
   $('br').value=s.br;$('invL').checked=!!s.invL;$('invR').checked=!!s.invR;showEye(s.eye);
-  if(s.mouth!==undefined)showMouth(s.mouth,s.ms);}
+  if(s.mouth!==undefined)showMouth(s.mouth,s.ms);
+  if(s.rgb===0)plainFace();}
  if(s.low){$('eL').setAttribute('fill','#ED4027');$('eR').setAttribute('fill','#ED4027');}
 }).catch(()=>{$('st').classList.remove('live');$('sttxt').textContent='Offline';
  $('bar').textContent=BLE?'Tap Connect to pair with LIK':'Connect phone to Wi-Fi "LIK"';});},1000);

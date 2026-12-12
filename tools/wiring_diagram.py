@@ -49,7 +49,7 @@ esp = Box(6.1, 1.6, 3.4, 7.4, "ESP32-C3", "Super Mini", fill="#dfe8f5")
 drv = Box(11.4, 5.6, 2.9, 4.0, "DRV8833", "motor driver")
 mL = Box(15.0, 8.0, 1.75, 1.4, "N20 LEFT", "robot's left", fill="#e9e2f3")
 mR = Box(15.0, 5.7, 1.75, 1.4, "N20 RIGHT", "robot's right", fill="#e9e2f3")
-leds = [Box(11.4 + i * 1.95, 2.7, 1.6, 1.85, n, "WS2812", fill="#dff3e4") for i, n in enumerate(("Eye L", "Eye R", "Mouth"))]
+leds = [Box(11.4 + i * 1.95, 2.7, 1.6, 1.85, n, "2-pin LED", fill="#dff3e4") for i, n in enumerate(("Eye L", "Eye R", "Mouth"))]
 mpu = Box(11.4, -0.15, 2.9, 2.0, "MPU6050", "optional: Compass mode", fill="#efe6f7", dashed=True)
 
 # battery -> charger
@@ -73,7 +73,7 @@ e5 = esp.pin("L", 0.86, "5V"); eg = esp.pin("L", 0.72, "GND"); e33 = esp.pin("L"
 eg0 = esp.pin("L", 0.30, "GPIO0")
 g3 = esp.pin("R", 0.86, "GPIO3"); g4 = esp.pin("R", 0.78, "GPIO4"); g5 = esp.pin("R", 0.70, "GPIO5")
 g6 = esp.pin("R", 0.62, "GPIO6"); g7 = esp.pin("R", 0.44, "GPIO7"); g8 = esp.pin("R", 0.24, "GPIO8")
-g9 = esp.pin("R", 0.16, "GPIO9")
+g9 = esp.pin("R", 0.16, "GPIO9"); g10 = esp.pin("R", 0.34, "GPIO10")
 wire([e5, (5.3, e5[1])], C["vbat"])
 wire([eg, (5.0, eg[1]), (5.0, GRAIL)], C["gnd"])
 ax.plot([5.3], [e5[1]], "o", color=C["vbat"], ms=7, zorder=4)
@@ -94,21 +94,28 @@ wire([o2, (14.5, o2[1]), (14.5, mL2[1]), mL2], C["mot"])
 wire([o3, (14.65, o3[1]), (14.65, mR1[1]), mR1], C["mot"])
 wire([o4, (14.5, o4[1]), (14.5, mR2[1]), mR2], C["mot"])
 
-# WS2812 chain
-ins, outs = [], []
-for b in leds:
-    ins.append(b.pin("L", 0.35, "DIN")); outs.append(b.pin("R", 0.35, "DO"))
-    vx = b.x + b.w * 0.5
-    wire([(vx, b.y + b.h), (vx, b.y + b.h + 0.25), (vx, 5.3)], C["vbat"])
-    wire([(vx + 0.25, b.y), (vx + 0.25, 2.3)], C["gnd"])
-    ax.text(vx - 0.08, b.y + b.h + 0.12, "VDD", ha="right", fontsize=8, color=C["vbat"])
-    ax.text(vx + 0.33, b.y - 0.12, "GND", ha="left", va="top", fontsize=8, color=INK)
-wire([(leds[0].x + 0.8, 5.3), (leds[-1].x + 0.8, 5.3), (16.9, 5.3), (16.9, RAIL)], C["vbat"])
-wire([(leds[0].x + 1.05, 2.3), (leds[-1].x + 1.05, 2.3), (16.85, 2.3), (16.85, GRAIL), (10.9, GRAIL)], C["gnd"])
-wire([g7, (10.8, g7[1]), (10.8, ins[0][1]), ins[0]], C["led"])
-ax.text(9.62, g7[1] - 0.22, "330 ohm in series", fontsize=8.5, color=C["led"], weight="bold", va="top")
-for a, b in zip(outs, ins[1:]):
-    wire([a, b], C["led"])
+# plain 2-pin LEDs: GPIO -> resistor -> LED + (long leg), LED - (short leg) -> GND
+def resistor(x, y):
+    ax.add_patch(FancyBboxPatch((x - 0.13, y - 0.28), 0.26, 0.56, boxstyle="round,pad=0.01,rounding_size=0.05",
+                                fc=CREAM, ec=C["led"], lw=2.2, zorder=4))
+    ax.text(x + 0.2, y, "R", fontsize=9, color=C["led"], weight="bold", va="center")
+
+plus = [bx.pin("L", 0.55, "+") for bx in leds]
+for bx in leds:
+    vx = bx.x + bx.w * 0.5
+    wire([(vx, bx.y), (vx, 2.3)], C["gnd"])
+    ax.text(vx + 0.08, bx.y - 0.12, "-", ha="left", va="top", fontsize=11, color=INK, weight="bold")
+wire([(leds[0].x + 0.8, 2.3), (leds[-1].x + 0.8, 2.3), (16.85, 2.3), (16.85, GRAIL), (10.9, GRAIL)], C["gnd"])
+# GPIO7 -> both eyes (one resistor each), GPIO10 -> mouth
+wire([g7, (10.8, g7[1]), (10.8, plus[0][1]), plus[0]], C["led"])
+resistor(10.8, (g7[1] + plus[0][1]) / 2)
+wire([(10.8, 4.95), (13.1, 4.95), (13.1, plus[1][1]), plus[1]], C["led"])
+ax.plot([10.8], [4.95], "o", color=C["led"], ms=7, zorder=4)
+resistor(13.1, (4.95 + plus[1][1]) / 2)
+wire([g10, (10.6, g10[1]), (10.6, 5.25), (15.05, 5.25), (15.05, plus[2][1]), plus[2]], C["led"])
+resistor(15.05, (5.25 + plus[2][1]) / 2)
+ax.text(11.4, 2.05, "R = 150 ohm for red/yellow LEDs, 47 ohm for blue/white/green.  + = long leg", fontsize=8.5,
+        color=C["led"], weight="bold", va="top")
 
 # MPU6050 (optional)
 mv = mpu.pin("L", 0.78, "VCC"); mg = mpu.pin("L", 0.56, "GND"); msda = mpu.pin("L", 0.36, "SDA"); mscl = mpu.pin("L", 0.16, "SCL")
