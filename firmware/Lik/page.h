@@ -201,7 +201,7 @@ const BLE_SVC='4c494b01-0000-4a6f-7973-7469636b0001',BLE_CMD='4c494b01-0000-4a6f
  BLE_ST='4c494b01-0000-4a6f-7973-7469636b0003';
 const Q=location.search;
 const BLE=/[?&]wifi\b/.test(Q)?false:(window.isSecureContext||/[?&]ble\b/.test(Q));
-let chCmd=null,chSt=null,chain=Promise.resolve(),dev=null,userOff=false,linking=false;
+let chCmd=null,chSt=null,chain=Promise.resolve(),dev=null,userOff=false,linking=false,offMsg='',hideT=0;
 const enc=new TextEncoder(),dec=new TextDecoder();
 function gatt(fn){const p=chain.then(fn);chain=p.catch(()=>{});return p;}   // one GATT operation at a time
 function get(u){return fetch(u,{cache:'no-store'}).catch(()=>{});}
@@ -239,14 +239,19 @@ async function attach(){
  const c=await svc.getCharacteristic(BLE_CMD),s=await svc.getCharacteristic(BLE_ST);
  chain=Promise.resolve();chCmd=c;chSt=s;first=true;btUI('ok');lockUI();buzz();}
 function onLost(e){if(e.target!==dev)return;chCmd=chSt=null;lockUI();
- if(userOff){userOff=false;btUI('idle','Disconnected. Tap Connect to drive again.');return;}
+ if(userOff){userOff=false;btUI('idle',offMsg||'Disconnected. Tap Connect to drive again.');offMsg='';return;}
  reconnect();}
 async function reconnect(){btUI('lost');
  for(const d of [300,1000,2000,3000,5000]){await wait(d);if(chCmd||!dev||userOff)return;try{await attach();return;}catch(_){}}
  if(!chCmd)btUI('err','Lost LIK. Is it switched on and nearby?');}
+function btRelease(msg){if(!chCmd||!dev)return;userOff=true;offMsg=msg;try{dev.gatt.disconnect();}catch(_){}}
+// LIK talks to one device at a time: a hidden or forgotten tab lets go so a phone can connect
+document.addEventListener('visibilitychange',()=>{clearTimeout(hideT);
+ if(document.hidden&&chCmd)hideT=setTimeout(()=>btRelease('Let go of LIK while this page was hidden, so another phone can use it. Tap Connect to drive again.'),15000);});
+addEventListener('pagehide',()=>btRelease(''));
 function useDev(d){if(dev===d)return;dev=d;d.addEventListener('gattserverdisconnected',onLost);}
 async function bleConnect(){
- if(chCmd){userOff=true;buzz();try{dev.gatt.disconnect();}catch(_){}return;}
+ if(chCmd){btRelease('');buzz();return;}
  if(linking)return;linking=true;
  try{
   if(!dev){btUI('pick');
