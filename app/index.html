@@ -164,6 +164,9 @@ footer{text-align:center;color:var(--mute);padding:6px 0 0}
  <div class="head"><span class="mono"><span class="num">03</span> &middot; Speed</span><span class="disp big" id="spdv">60%</span></div>
  <input type="range" id="spd" min="20" max="100" value="60" aria-label="Speed">
  <div class="read mono" style="margin-top:2px"><span>Chill</span><span>Zoom</span></div>
+ <div class="row" style="justify-content:space-between;margin-top:14px;padding-top:12px;border-top:1.5px solid #14141418">
+  <div><b>Turbo</b><p style="color:var(--mute);font-size:12px;margin-top:2px">Snappy start, sharper turns</p></div>
+  <label class="tog"><input type="checkbox" id="turbo" aria-label="Turbo"></label></div>
 </div>
 
 <div class="card c-red">
@@ -314,6 +317,7 @@ $('mComp').onclick=()=>{buzz();showMode(1);set('mode=1');};
 // ---- speed, eyes, setup
 $('spd').oninput=e=>{$('spdv').textContent=e.target.value+'%';};
 $('spd').onchange=e=>set('max='+(e.target.value/100).toFixed(2));
+$('turbo').onchange=e=>{buzz();set('turbo='+(e.target.checked?1:0));};
 const COL=[['33d1ff','Ice'],['ffffff','Snow'],['2ecc71','Mint'],['ffb020','Mango'],['a855f7','Grape'],['ff3355','Angry'],['000000','Sleep']];
 function showEye(c){eye=c;const f=c=='000000'?'#2a2a2a':'#'+c;$('eL').setAttribute('fill',f);$('eR').setAttribute('fill',f);
  const n=COL.find(x=>x[0]==c);$('eyeName').textContent=n?n[1]:'#'+c;
@@ -349,7 +353,7 @@ setInterval(()=>{readStatus().then(s=>{
  $('needle').style.transform='rotate('+(-s.head)+'deg)';$('hdg').textContent=Math.round(s.head)+'°';
  $('rdL').textContent='L '+sgn(s.l);$('rdR').textContent='R '+sgn(s.r);
  if(first){first=false;showMode(s.imu?s.mode:0);$('spd').value=Math.round(s.max*100);$('spdv').textContent=$('spd').value+'%';
-  $('br').value=s.br;$('invL').checked=!!s.invL;$('invR').checked=!!s.invR;showEye(s.eye);
+  $('br').value=s.br;$('turbo').checked=!!s.turbo;$('invL').checked=!!s.invL;$('invR').checked=!!s.invR;showEye(s.eye);
   if(s.mouth!==undefined)showMouth(s.mouth,s.ms);
   if(s.rgb===0)plainFace();}
  if(s.low){$('eL').setAttribute('fill','#ED4027');$('eR').setAttribute('fill','#ED4027');}

@@ -35,6 +35,8 @@ const int PIN_VBAT = -1;                   // battery sense via 100k/100k divide
 
 const float MIN_DUTY = 0.12f;              // N20 does not start below this
 const float THR_SLEW = 1.2f;               // throttle change per second (gentle: the robot must not loop)
+const float THR_SLEW_TURBO = 3.5f;         // turbo: much faster pick-up (the inner robot swings up more)
+const float STICK_FULL = 0.85f;            // stick this far out = full speed
 const float TURN_SLEW = 3.0f;
 const float MAX_TURN = 0.55f;
 const float KP_HEAD = 0.018f;              // compass mode: turn per degree of heading error
@@ -52,6 +54,7 @@ uint32_t lastCmdMs = 0;
 bool cmdRaw = false;                       // aim buttons: plain turning even in compass mode
 int mode = 0;                              // 0 = tank, 1 = compass (needs MPU6050)
 float maxSpeed = 0.6f;
+bool turbo = false;                        // faster ramp, sharper turns, full power
 bool invL = false, invR = true;
 uint8_t eyeR = 0, eyeG = 200, eyeB = 255, eyeBright = 160;
 uint8_t mouthR = 0, mouthG = 200, mouthB = 255;
@@ -99,15 +102,17 @@ void setMotor(int a, int b, float v, bool inv) {
   if (inv) v = -v;
   float mag = fabsf(v);
   uint32_t duty = mag < 0.02f ? 0 : (uint32_t)((MIN_DUTY + (1 - MIN_DUTY) * clampf(mag, 0, 1)) * 1023);
+  // Slow decay (drive / brake): one input held high, the other PWMs low. The motor is shorted through the
+  // driver between pulses instead of free-wheeling, so it keeps much more speed and torque at the same duty.
   if (duty == 0) {
     ledcWrite(a, 0);
     ledcWrite(b, 0);
   } else if (v > 0) {
-    ledcWrite(a, duty);
-    ledcWrite(b, 0);
+    ledcWrite(a, 1023);
+    ledcWrite(b, 1023 - duty);
   } else {
-    ledcWrite(a, 0);
-    ledcWrite(b, duty);
+    ledcWrite(a, 1023 - duty);
+    ledcWrite(b, 1023);
   }
 }
 
@@ -265,22 +270,25 @@ void controlStep(float dt, uint32_t now) {
   }
   testMotor = 0;
 
+  x = clampf(x / STICK_FULL, -1, 1);
+  y = clampf(y / STICK_FULL, -1, 1);
   float r = clampf(sqrtf(x * x + y * y), 0, 1);
+  float maxTurn = turbo ? 0.8f : MAX_TURN;
   if (lowBat || r < 0.12f) {
     tThr = 0;
     tTurn = 0;
   } else if (mode == 1 && imuOk && !cmdRaw) {
     float joyAngle = atan2f(-x, y) * 180.0f / PI;    // up = 0, left = +90
     float err = wrap180(headingRef + joyAngle - heading);
-    tTurn = clampf(KP_HEAD * err - KD_HEAD * yawRate, -MAX_TURN, MAX_TURN);
+    tTurn = clampf(KP_HEAD * err - KD_HEAD * yawRate, -maxTurn, maxTurn);
     tThr = fabsf(err) > 50 ? 0 : r * maxSpeed * cosf(err * PI / 180.0f);
   } else {
     tThr = y * maxSpeed;
-    tTurn = -x * MAX_TURN * (0.5f + 0.5f * maxSpeed);
+    tTurn = -x * maxTurn * (0.5f + 0.5f * maxSpeed);
   }
 
-  thr = approach(thr, tThr, THR_SLEW * dt);
-  turn = approach(turn, tTurn, TURN_SLEW * dt);
+  thr = approach(thr, tThr, (turbo ? THR_SLEW_TURBO : THR_SLEW) * dt);
+  turn = approach(turn, tTurn, (turbo ? 2 : 1) * TURN_SLEW * dt);
   float l = thr - turn, rr = thr + turn;
   float m = fmaxf(1.0f, fmaxf(fabsf(l), fabsf(rr)));
   outL = l / m;
@@ -294,6 +302,7 @@ void savePrefs() {
   prefs.putBool("invL", invL);
   prefs.putBool("invR", invR);
   prefs.putFloat("max", maxSpeed);
+  prefs.putBool("turbo", turbo);
   prefs.putInt("mode", mode);
   prefs.putUChar("r", eyeR);
   prefs.putUChar("g", eyeG);
@@ -309,6 +318,7 @@ void loadPrefs() {
   invL = prefs.getBool("invL", invL);
   invR = prefs.getBool("invR", invR);
   maxSpeed = prefs.getFloat("max", maxSpeed);
+  turbo = prefs.getBool("turbo", turbo);
   mode = prefs.getInt("mode", mode);
   eyeR = prefs.getUChar("r", eyeR);
   eyeG = prefs.getUChar("g", eyeG);
@@ -341,6 +351,7 @@ bool applySet(const String &k, const String &v) {
   clientSeen = true;
   if (k == "mode") mode = v.toInt() == 1 && imuOk ? 1 : 0;
   else if (k == "max") maxSpeed = clampf(v.toFloat(), 0.2f, 1.0f);
+  else if (k == "turbo") turbo = v == "1";
   else if (k == "eye") hexColor(v, eyeR, eyeG, eyeB);
   else if (k == "mouth") hexColor(v, mouthR, mouthG, mouthB);
   else if (k == "ms") mouthStyle = constrain(v.toInt(), 0, 2);
@@ -362,9 +373,9 @@ int statusJson(char *buf, size_t n) {
   return snprintf(buf, n,
                   "{\"imu\":%d,\"mode\":%d,\"max\":%.2f,\"head\":%.0f,\"vbat\":%.2f,\"low\":%d,"
                   "\"invL\":%d,\"invR\":%d,\"eye\":\"%02x%02x%02x\",\"br\":%d,\"l\":%.2f,\"r\":%.2f,"
-                  "\"mouth\":\"%02x%02x%02x\",\"ms\":%d,\"ble\":%d,\"rgb\":%d}",
+                  "\"mouth\":\"%02x%02x%02x\",\"ms\":%d,\"ble\":%d,\"rgb\":%d,\"turbo\":%d}",
                   imuOk, mode, maxSpeed, wrap180(heading - headingRef), vbat, lowBat, invL, invR, eyeR, eyeG, eyeB,
-                  eyeBright, outL, outR, mouthR, mouthG, mouthB, mouthStyle, bleConnected, !PLAIN_LEDS);
+                  eyeBright, outL, outR, mouthR, mouthG, mouthB, mouthStyle, bleConnected, !PLAIN_LEDS, turbo);
 }
 
 // ------------------------------------------------------------------ Wi-Fi handlers
