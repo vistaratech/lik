@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Build Your Own AI Voice Assistant - ESP32-S3</title>
+<style>
+@page{size:A4;margin:16mm 15mm 16mm 15mm}
+:root{--ink:#141414;--red:#ED4027;--blue:#154586;--sand:#F4E9D0;--mute:#5f584c}
+*{box-sizing:border-box}
+body{font-family:"Segoe UI","Inter",Arial,sans-serif;color:var(--ink);font-size:10.6pt;line-height:1.55;margin:0}
+h1{font-family:"Segoe UI Black","Arial Black",sans-serif;font-size:30pt;line-height:1;margin:0 0 4pt;letter-spacing:-.5pt}
+h1 span{color:var(--red)}
+h2{font-size:15pt;margin:18pt 0 6pt;padding-bottom:3pt;border-bottom:2.5pt solid var(--ink)}
+h2 .n{display:inline-block;background:var(--red);color:#fff;border-radius:99px;padding:0 9pt;margin-right:6pt;font-size:11pt}
+h3{font-size:12pt;margin:12pt 0 4pt}
+.sub{color:var(--mute);font-size:11pt;margin:0 0 10pt}
+.cover{background:var(--sand);border-radius:12pt;padding:14pt 16pt;margin-bottom:6pt}
+.tag{font-family:Consolas,monospace;font-size:8.5pt;letter-spacing:1pt;text-transform:uppercase;color:var(--mute)}
+table{width:100%;border-collapse:collapse;margin:6pt 0 4pt;font-size:9.8pt}
+th{background:var(--ink);color:#fff;text-align:left;padding:5pt 6pt;font-weight:600}
+td{border-bottom:1pt solid #d9d1c0;padding:5pt 6pt;vertical-align:top}
+tr:nth-child(even) td{background:#faf6ec}
+.box{border-radius:9pt;padding:9pt 12pt;margin:8pt 0}
+.warn{background:#fde4df;border-left:5pt solid var(--red)}
+.tip{background:#e3ebf7;border-left:5pt solid var(--blue)}
+.ok{background:#e2f2e6;border-left:5pt solid #1f9d55}
+ol{padding-left:18pt;margin:4pt 0}
+ol li{margin:0 0 5pt}
+ul{padding-left:16pt;margin:4pt 0}
+code,.m{font-family:Consolas,monospace;font-size:9.4pt;background:#f1ebdd;padding:0 3pt;border-radius:3pt}
+a{color:var(--blue);word-break:break-all}
+img{width:100%;border:1.5pt solid var(--ink);border-radius:8pt}
+.pb{break-before:page}
+.small{font-size:9pt;color:var(--mute)}
+.pick{display:inline-block;background:#1f9d55;color:#fff;border-radius:99px;padding:0 7pt;font-size:8.5pt;font-weight:700}
+</style></head><body>
+<div class="cover">
+ <div class="tag">ESP32-S3 &middot; INMP441 &middot; MAX98357A &middot; open source</div>
+ <h1>TALKING <span>AI</span><br>ASSISTANT</h1>
+ <p class="sub">Build a voice assistant you can talk to, like a mini Alexa, for about &#8377;1,357. Step by step, no coding needed.</p>
+</div>
+
+<h2><span class="n">1</span>How it works</h2>
+<p>You speak &rarr; the <b>INMP441</b> mic hears you &rarr; the <b>ESP32-S3</b> sends your voice over Wi-Fi to an AI &rarr; the AI's answer comes back as speech &rarr; the <b>MAX98357A</b> amplifier plays it on the speaker.</p>
+<p>The firmware is <b>xiaozhi-esp32</b>, a popular open-source (MIT licence) voice assistant project. Its <b>xiaozhi.me</b> server is free for personal use, so you do not need to write code or pay for an AI key to get started.</p>
+<div class="box tip"><b>You need:</b> a laptop or PC with <b>Chrome or Edge</b> (for flashing), a <b>2.4 GHz Wi-Fi</b> network with internet (home Wi-Fi or a phone hotspot), and a soldering iron if your modules come without pins.</div>
+
+<h2><span class="n">2</span>Parts list (Tamil Nadu stores)</h2>
+<table>
+ <tr><th style="width:36%">Part</th><th style="width:6%">Qty</th><th style="width:9%">Price</th><th>Where</th></tr>
+ <tr><td>ESP32-S3 N16R8 dev board (16MB flash, <b>8MB PSRAM</b>)</td><td>1</td><td>&#8377;495</td><td>Swastik<br><a href="https://swastikkits.com/products/6a3c84185e74254fa9639b70">swastikkits.com/products/6a3c84185e74254fa9639b70</a></td></tr>
+ <tr><td>INMP441 I2S microphone</td><td>1</td><td>&#8377;185</td><td>Majestronicz<br><a href="https://majestronicz.in/products/inmp441-high-precision-mems-omnidirectional-microphone-i2s-interface">majestronicz.in/products/inmp441-high-precision-mems-omnidir&hellip;</a></td></tr>
+ <tr><td>MAX98357A I2S 3W amplifier</td><td>1</td><td>&#8377;160</td><td>Swastik<br><a href="https://swastikkits.com/products/6acc899df859abb483261d05">swastikkits.com/products/6acc899df859abb483261d05</a></td></tr>
+ <tr><td>Speaker, 2 inch 6&#8486; (any 4-8&#8486; speaker works)</td><td>1</td><td>&#8377;110</td><td>Majestronicz<br><a href="https://majestronicz.in/products/oswal-15w-6-ohm-speaker-2-inch-compact-audio-speaker-driver">majestronicz.in/products/oswal-15w-6-ohm-speaker-2-inch-comp&hellip;</a></td></tr>
+ <tr><td>0.91 inch OLED 128&times;32 I2C (SSD1306)</td><td>1</td><td>&#8377;209</td><td>Majestronicz<br><a href="https://majestronicz.in/products/0-91-inch-oled-display-module-blue-i2c-128x32-oled-screen-for-arduino-esp32-esp8266">majestronicz.in/products/0-91-inch-oled-display-module-blue-&hellip;</a></td></tr>
+ <tr><td>Breadboard, 400 points</td><td>2</td><td>&#8377;98</td><td>Majestronicz<br><a href="https://majestronicz.in/products/bread-board-midum-soldrless">majestronicz.in/products/bread-board-midum-soldrless</a></td></tr>
+ <tr><td>Jumper wires male-male, 10 pcs</td><td>2</td><td>&#8377;30</td><td>Majestronicz<br><a href="https://majestronicz.in/products/jumper-wire-male-male-m-m-20cm-10pcs">majestronicz.in/products/jumper-wire-male-male-m-m-20cm-10pc&hellip;</a></td></tr>
+ <tr><td>USB-A to USB-C <b>data</b> cable</td><td>1</td><td>&#8377;70</td><td>Majestronicz<br><a href="https://majestronicz.in/products/usb-to-type-c-data-cable-usb-a-to-usb-c-charging-and-sync-cable">majestronicz.in/products/usb-to-type-c-data-cable-usb-a-to-u&hellip;</a></td></tr>
+ <tr><td colspan="2"><b>Total</b></td><td><b>&#8377;1,357</b></td><td class="small">Prices seen on 15 Dec 2026. Stock and prices change: check the page before ordering.</td></tr>
+</table>
+<div class="box warn"><b>Board check:</b> the metal cover on the ESP32-S3 must say <b>N16R8</b> (or at least R8 = 8MB PSRAM). Boards with R2 or no PSRAM will not run this firmware well.</div>
+
+<h2 class="pb"><span class="n">3</span>Wiring diagram</h2>
+<img src="voice_wiring.png" alt="Voice assistant wiring">
+<table style="margin-top:8pt">
+ <tr><th>Module pin</th><th>ESP32-S3 pin</th><th>Module pin</th><th>ESP32-S3 pin</th></tr>
+ <tr><td><b>INMP441</b> VDD</td><td>3V3</td><td><b>MAX98357A</b> VIN</td><td>5V</td></tr>
+ <tr><td>INMP441 GND</td><td>GND</td><td>MAX98357A GND</td><td>GND</td></tr>
+ <tr><td>INMP441 L/R</td><td>GND</td><td>MAX98357A DIN</td><td>GPIO7</td></tr>
+ <tr><td>INMP441 WS</td><td>GPIO4</td><td>MAX98357A BCLK</td><td>GPIO15</td></tr>
+ <tr><td>INMP441 SCK</td><td>GPIO5</td><td>MAX98357A LRC</td><td>GPIO16</td></tr>
+ <tr><td>INMP441 SD</td><td>GPIO6</td><td>MAX98357A GAIN, SD</td><td>leave unconnected</td></tr>
+ <tr><td><b>OLED</b> VCC / GND</td><td>3V3 / GND</td><td>Speaker + / -</td><td>MAX98357A + / -</td></tr>
+ <tr><td>OLED SDA / SCL</td><td>GPIO41 / GPIO42</td><td colspan="2" class="small">Pins from the official xiaozhi-esp32 "bread-compact-wifi" board config.</td></tr>
+</table>
+
+<h2 class="pb"><span class="n">4</span>Build it: step by step</h2>
+<ol>
+ <li><b>Solder the header pins</b> onto the INMP441, MAX98357A and OLED if they came loose. Short, shiny joints; no bridges between pins.</li>
+ <li><b>Place the ESP32-S3</b> across the gap of two breadboards pushed together, so each row of pins has free holes beside it.</li>
+ <li><b>Microphone:</b> wire the INMP441 as in the table. <b>VDD goes to 3V3, not 5V.</b> Connect L/R to GND, or the mic stays silent.</li>
+ <li><b>Amplifier:</b> wire the MAX98357A. Its VIN goes to <b>5V</b>. Screw the speaker wires into its + and - terminals. Leave GAIN and SD unconnected.</li>
+ <li><b>OLED</b> (recommended, it shows status and messages): VCC to 3V3, GND to GND, SDA to GPIO41, SCL to GPIO42.</li>
+ <li><b>Check everything twice</b> against the table before you plug in USB. Most problems are one wire in the next hole.</li>
+</ol>
+
+<h2><span class="n">5</span>Flash the firmware (no coding)</h2>
+<ol>
+ <li>On your laptop, open <a href="https://xiaozhi.me">xiaozhi.me</a> in <b>Chrome or Edge</b> and create a free account.</li>
+ <li>Open the online firmware builder: <a href="https://xiaozhi.me/console/firmware-builder">xiaozhi.me/console/firmware-builder</a>.</li>
+ <li>Choose the chip <b>ESP32-S3</b> and the breadboard board <b>bread-compact-wifi</b> (the 128&times;32 OLED version; pick the 128&times;64 version only if your OLED is 128&times;64). Choose <b>English</b> as the language, then build.</li>
+ <li>Connect the board with the data cable and click flash. Pick the board's COM port in the browser pop-up.</li>
+ <li><b>Not connecting?</b> Hold <b>BOOT</b>, tap <b>RESET</b>, release BOOT, then try again. If the board has two USB-C ports and one does not work, use the other one.</li>
+ <li>When flashing finishes, press <b>RESET</b>.</li>
+</ol>
+
+<h2><span class="n">6</span>Connect it to Wi-Fi and your account</h2>
+<ol>
+ <li>After the first start the assistant opens its own <b>Wi-Fi hotspot</b> for setup. Join it from your phone and enter your <b>2.4 GHz</b> Wi-Fi name and password (5 GHz will not work).</li>
+ <li>Once online, the assistant shows or speaks a <b>device code</b>. In the xiaozhi.me console, add a device and type that code to link it to your account.</li>
+ <li>In the console, set the assistant's <b>name, language, voice and personality</b>. A short prompt like "You are LIK, a friendly robot. Answer in 2 sentences." works well.</li>
+ <li><b>Talk to it:</b> press the <b>BOOT</b> button once (or say the wake word shown in the console), then ask a question.</li>
+</ol>
+<p class="small">The console screens change from time to time. If a step looks different, follow the official guides: <a href="https://docs.xiaozhi.me/en/hardware/breadboard-esp32-s3.html">breadboard build</a> and <a href="https://docs.xiaozhi.me/en/firmware/flashing.html">flashing</a>.</p>
+
+<h2><span class="n">7</span>Troubleshooting</h2>
+<table>
+ <tr><th style="width:32%">Problem</th><th>Fix</th></tr>
+ <tr><td>No sound at all</td><td>Check the speaker wires on + / -, VIN on <b>5V</b>, and DIN/BCLK/LRC on GPIO7/15/16.</td></tr>
+ <tr><td>It does not hear you</td><td>INMP441 VDD on <b>3V3</b>, L/R on GND, WS/SCK/SD on GPIO4/5/6. Speak 30-50 cm from the mic.</td></tr>
+ <tr><td>Keeps restarting</td><td>Use a better data cable and a laptop USB port or a 5V 2A adapter. Weak USB power resets the board when it speaks loudly.</td></tr>
+ <tr><td>Will not connect to Wi-Fi</td><td>The network must be <b>2.4 GHz</b>. Phone hotspots: turn on "maximise compatibility" / 2.4 GHz.</td></tr>
+ <tr><td>Browser cannot see the board</td><td>Use a <b>data</b> cable (charge-only cables do not work), close other serial apps, try BOOT + RESET.</td></tr>
+</table>
+
+<div class="box ok"><b>Next:</b> once it talks on the breadboard, the same mic, amplifier and a small 28 mm speaker can go inside a robot like the LIK ball, using a smaller ESP32-S3 board with 8MB PSRAM.</div>
+<p class="small" style="margin-top:12pt">Firmware: github.com/78/xiaozhi-esp32 (MIT licence). Guide by the LIK project, github.com/vistaratech/lik.</p>
+</body></html>
